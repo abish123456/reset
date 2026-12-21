@@ -1,0 +1,15 @@
+{
+  "name": "@reset/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RE:SET rules and types shared by mobile, web and desktop. No UI, no network.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}

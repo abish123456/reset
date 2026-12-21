@@ -1,0 +1,60 @@
+# Backlog
+
+Copy these into GitHub Issues when the private repo exists. Order matters. Size: S under a day, M a few days, L about a week.
+Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket says which screen to match.
+
+## M0. Foundation (done in the scaffold)
+- [x] Monorepo with mobile, web, desktop shell, shared core, Supabase schema, CI
+- [x] Core rules with tests: quick add, reminder ladder, What now, work clock, attendance
+- [x] Database schema with row-level security
+- [ ] Create private GitHub repo and push (needs your OK and your GitHub login)
+- [ ] Create free Supabase project and add keys (you do this once; steps in `supabase/README.md`)
+- [ ] Install Rust so the desktop shell can build
+
+## M1. Daily loop on one phone, no accounts (offline only)
+- [ ] S  Navigation: tab bar (Home, Today, Quick add, Insights, Settings)
+- [ ] M  Local database with `expo-sqlite`; repository layer using `@reset/core` types
+- [ ] M  Home: What now, Big 3, missed card, tiles (prototype: Home)
+- [ ] M  Today: plan vs reality timeline
+- [ ] M  Tasks: add, complete, tomorrow, park (prototype: Tasks)
+- [ ] S  Quick add sheet with live parsing (core `parseQuickAdd`)
+- [ ] M  Why skip one-tap reasons
+- [ ] M  Daily Reset (2 steps) and Day closed
+- [ ] M  Local notifications with the reminder ladder, quiet hours, leave days (`expo-notifications`; core `planLadder`, `shouldNotify`)
+- [ ] S  Bad Day Mode
+- [ ] S  Notification inbox and settings
+
+## M2. Money, focus, privacy
+- [ ] M  Money: expenses, weekly total, Purchase Pause timer
+- [ ] M  Focus: Just start 5-minute session, session history
+- [ ] M  Weekly Reset and Fresh Start
+- [ ] M  Insights with sample sizes ("pattern, not cause")
+- [ ] S  App lock (biometrics or device PIN)
+- [ ] M  Export my data (JSON and CSV). Needed before trusting free-tier Supabase
+- [ ] M  Goal-first onboarding
+
+## M3. Accounts and sync
+- [ ] M  Email and password sign-in
+- [ ] M  Google sign-in
+- [ ] L  Sync: push and pull by `updated_at`, soft deletes, conflict rule (last write wins)
+- [ ] S  Sync status in Settings ("Local only" / "Synced")
+- [ ] M  Account deletion and data export API routes in `apps/web`
+
+## M4. Work module (optional, switchable in Settings)
+- [ ] M  Tasks with Start/Pause/Resume/Done clock and `time_entries`
+- [ ] M  Projects linked to goals
+- [ ] M  Time reports (week bars, by project)
+- [ ] M  Attendance calendar, Leave pauses streaks and reminders
+
+## M5. Desktop
+- [ ] M  Responsive desktop layout with sidebar (prototype: desktop mode)
+- [ ] M  Tauri: system notifications, tray, global Quick add shortcut (Ctrl+K)
+- [ ] S  Windows installer build
+
+## M6. Private beta
+- [ ] M  Android build with EAS free tier, share with friends
+- [ ] S  Crash and feedback channel
+- [ ] S  Weekly "open the app" reminder so the free Supabase project does not pause
+
+## Parked ideas
+Calendar sync, widgets, wear support, shared goals with a friend, paid plan.

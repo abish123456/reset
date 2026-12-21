@@ -1,0 +1,79 @@
+/** Shared shapes. IDs are client-generated UUIDs so the app works offline and syncs later. */
+export type Id = string;
+
+export type TaskStatus = 'pending' | 'progress' | 'paused' | 'done';
+
+export interface Task {
+  id: Id;
+  title: string;
+  projectId: Id | null; // null = Inbox
+  status: TaskStatus;
+  /** One of today's Big 3. */
+  big: boolean;
+  /** Essential tasks stay visible in Bad Day Mode. */
+  essential: boolean;
+  /** Planned minutes. */
+  estimateMin: number | null;
+  /** The smallest step that still counts ("2-minute version"). */
+  minimumVersion: string | null;
+  dueDate: string | null; // YYYY-MM-DD
+  /** Seconds of tracked work. */
+  workedSec: number;
+  missed: boolean;
+  /** Parked tasks wait quietly. Nothing is ever deleted. */
+  parked: boolean;
+  createdAt: string; // ISO
+  completedAt: string | null;
+  updatedAt: string;
+}
+
+export interface Project {
+  id: Id;
+  name: string;
+  goal: string;
+}
+
+export type AttendanceStatus = 'office' | 'wfh' | 'leave' | 'half-day';
+
+export type ExpenseCategory = 'Food and drink' | 'Transport' | 'Groceries' | 'Other';
+export type PayMethod = 'Cash' | 'UPI' | 'Card';
+
+export interface Expense {
+  id: Id;
+  title: string;
+  category: ExpenseCategory;
+  pay: PayMethod;
+  amount: number;
+  date: string; // YYYY-MM-DD
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  reminders: boolean;
+  missed: boolean;
+  dailyReset: boolean;
+  weeklyReset: boolean;
+  purchasePause: boolean;
+  escalation: boolean;
+  /** Max reminders per activity, 1 to 3. */
+  maxPerActivity: 1 | 2 | 3;
+  quietHours: boolean;
+  quietFrom: string; // HH:MM
+  quietTo: string; // HH:MM
+  holdDuringFocus: boolean;
+}
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  enabled: true,
+  reminders: true,
+  missed: true,
+  dailyReset: true,
+  weeklyReset: true,
+  purchasePause: true,
+  escalation: true,
+  maxPerActivity: 3,
+  quietHours: true,
+  quietFrom: '22:30',
+  quietTo: '07:00',
+  holdDuringFocus: true,
+};

@@ -1,0 +1,24 @@
+{
+  "name": "reset",
+  "private": true,
+  "version": "0.1.0",
+  "description": "RE:SET. Take control. Stay consistent.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:mobile": "npm run start -w @reset/mobile",
+    "dev:web": "npm run dev -w @reset/web",
+    "dev:desktop": "npm run dev -w @reset/desktop",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "check": "npm run typecheck && npm run test",
+    "web:mobile": "npm run web -w @reset/mobile",
+    "build:mobile-web": "npm run export:web -w @reset/mobile"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

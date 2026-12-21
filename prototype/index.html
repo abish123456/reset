@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RE:SET · Clickable prototype</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="logo">RE:SET</span><span class="sub">Clickable prototype</span></div>
+  <div class="seg" id="modeSeg">
+    <button data-mode="mobile" class="on">Mobile</button>
+    <button data-mode="desktop">Desktop</button>
+  </div>
+  <label class="jump">Jump to screen
+    <select id="jump"></select>
+  </label>
+  <button class="reset" id="resetDemo">Reset demo data</button>
+</header>
+<main id="stage"><div id="fit"><div id="device" class="device m"></div></div></main>
+<script src="screens.js"></script>
+<script src="app.js"></script>
+<script src="work.js"></script>
+</body>
+</html>

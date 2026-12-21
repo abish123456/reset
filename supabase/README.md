@@ -1,0 +1,11 @@
+# Supabase
+
+Schema lives in `migrations/`. Free tier notes: no automatic backups and the project pauses after about a week of no use, so export your data regularly (Settings -> Export) and open the app weekly during the beta.
+
+## First-time setup (you do this once, in the Supabase dashboard)
+1. Create a free project. Copy the URL and the `anon` key into `apps/mobile/.env.local` (as `EXPO_PUBLIC_*`) and `apps/web/.env.local`.
+2. Copy the `service_role` key into `apps/web/.env.local` only. It must never go in the mobile app.
+3. Run `migrations/0001_init.sql` in the dashboard SQL editor (or with the Supabase CLI: `supabase db push`).
+4. Authentication -> Providers: keep Email on; add Google when you reach milestone M2.
+
+Row-level security is on for every table: a signed-in user can only read and write their own rows.
