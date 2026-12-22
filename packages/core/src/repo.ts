@@ -26,6 +26,8 @@ export interface Repo {
   listPauses(): Promise<PurchasePause[]>;
   getSetting<T>(key: string): Promise<T | null>;
   setSetting<T>(key: string, value: T): Promise<void>;
+  /** Every stored setting by key. Used by the data export so nothing is left out. */
+  listSettings(): Promise<Record<string, unknown>>;
 }
 
 // ---------- in-memory ----------
@@ -141,6 +143,9 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
     async setSetting<T>(key: string, value: T) {
       settings[key] = value;
       flush();
+    },
+    async listSettings() {
+      return JSON.parse(JSON.stringify(settings)) as Record<string, unknown>;
     },
   };
 }
@@ -377,6 +382,10 @@ export function createSqlRepo(db: SqlDriver): Repo {
         'insert into settings (key, value) values (?, ?) on conflict(key) do update set value = excluded.value',
         [key, JSON.stringify(value)],
       );
+    },
+    async listSettings() {
+      const rows = await db.all<{ key: string; value: string }>('select key, value from settings order by key');
+      return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as unknown]));
     },
   };
 }

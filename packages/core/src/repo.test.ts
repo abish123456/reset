@@ -35,6 +35,14 @@ describe.each(implementations)('%s repo', (_name, make) => {
     expect(after).toMatchObject({ title: 'Pitch v2', status: 'done', completedAt: '2026-12-22T10:00:00Z' });
     expect(await repo.listTasks()).toHaveLength(1);
   });
+  it('lists every setting by key', async () => {
+    const repo = make();
+    await repo.init();
+    expect(await repo.listSettings()).toEqual({});
+    await repo.setSetting('water:2026-12-22', 3);
+    await repo.setSetting('money.settings', { dailyLimit: 500 });
+    expect(await repo.listSettings()).toEqual({ 'water:2026-12-22': 3, 'money.settings': { dailyLimit: 500 } });
+  });
   it('deleting hides the task', async () => {
     const repo = make();
     await repo.init();

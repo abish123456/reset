@@ -30,7 +30,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Weekly Reset: Monday-to-today summary (done, focus, spent, days closed, energy) with change against last week, biggest blocker with its sample size, one change for next week, up to 3 focus areas, shown on Home all week; Sunday 18:00 reminder and Home card. Fresh Start: offered after 3 days away (and from Settings); parks open tasks, clears missed marks, deletes nothing. Browser-tested, NOT tried on a phone. Not done: Sunday card/reminder only unit-tested (needs a real Sunday), no streaks yet so Fresh Start makes no streak claims
 - [ ] M  Insights with sample sizes ("pattern, not cause")
 - [ ] S  App lock (biometrics or device PIN)
-- [ ] M  Export my data (JSON and CSV). Needed before trusting free-tier Supabase
+- [x] M  Export my data (JSON and CSV). Needed before trusting free-tier Supabase
 - [ ] M  Goal-first onboarding
 
 ## M3. Accounts and sync

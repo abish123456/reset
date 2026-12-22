@@ -13,3 +13,4 @@ export * from './focus';
 export * from './notifications';
 export * from './money';
 export * from './weekly';
+export * from './exportData';

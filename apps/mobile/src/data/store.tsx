@@ -1,4 +1,5 @@
 import {
+  backupFilename, backupJson, buildBackup, buildCsv, csvFilename, type AllData, type CsvKind,
   addDays, finishWeekly, planFreshStart, quietDays, shouldOfferFreshStart, weekSummary, weekStart, weeklyActive, weeklyDue,
   addToGoal, hasGoal, applySkip, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
   type WeekSummary, type WeeklyChange, type WeeklyRecord,
@@ -10,6 +11,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { demoTasks } from './demo';
 import { openRepo } from './db';
 import * as notify from './notify';
+import { saveTextFile } from './saveFile';
 
 export const WATER_GOAL = 8;
 
@@ -123,6 +125,8 @@ interface Store {
   /** Park every open task (nothing is deleted) and clear missed marks. Returns how many were parked. */
   startFresh(): Promise<number>;
   dismissFreshStart(): void;
+  /** Save everything as one JSON backup, or one table as a CSV. Returns a short message for the screen. */
+  exportData(kind: 'backup' | CsvKind): Promise<string>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -449,6 +453,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       dismissFreshStart() {
         setFreshStartDays(null);
+      },
+      async exportData(kind) {
+        // Read straight from storage, so the file holds what is saved and not just what is on screen.
+        const r = repo.current!;
+        const all: AllData = {
+          tasks: await r.listTasks(), skips: await r.listSkips(), focus: await r.listFocusSessions(), thoughts: await r.listThoughts(),
+          expenses: await r.listExpenses(), pauses: await r.listPauses(), settings: await r.listSettings(),
+        };
+        const now = new Date();
+        const saved = kind === 'backup'
+          ? await saveTextFile(backupFilename(now), backupJson(buildBackup(all, now)), 'application/json')
+          // The byte-order mark lets Excel read the rupee sign and other non-English text correctly.
+          : await saveTextFile(csvFilename(kind, now), `\uFEFF${buildCsv(kind, all)}`, 'text/csv');
+        return saved.message;
       },
       spentToday: spentOn(expenses, today),
       spentWeek: spentThisWeek(expenses, today),

@@ -3,7 +3,7 @@ import { Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, space } from '../theme';
 
-export function SettingsScreen({ onNotifications, onWeekly, onFresh }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void }) {
+export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void }) {
   const store = useStore();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
@@ -38,6 +38,15 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh }: { onNotif
           <View style={{ flex: 1 }}>
             <Text style={s.body}>Fresh Start</Text>
             <Text style={s.small}>Park open tasks and begin again. Nothing is deleted</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
+      </Card>
+      <Card>
+        <Pressable onPress={onExport} accessibilityRole="button" accessibilityLabel="Export my data" style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Export my data</Text>
+            <Text style={s.small}>A backup file or spreadsheets of your tasks and spending</Text>
           </View>
           <Icon name="chevron-right" size={20} tint={color.text2} />
         </Pressable>
