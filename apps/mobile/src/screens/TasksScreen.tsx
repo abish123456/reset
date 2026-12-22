@@ -1,0 +1,125 @@
+import { daysBetween, type Task, type TaskView } from '@reset/core';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button, Card, Chip, Icon, Overline } from '../components/ui';
+import { useStore } from '../data/store';
+import { color, font, radius, space } from '../theme';
+
+const VIEWS: Array<{ key: TaskView; label: string }> = [
+  { key: 'today', label: 'Today' },
+  { key: 'tomorrow', label: 'Tomorrow' },
+  { key: 'parked', label: 'Parked' },
+  { key: 'done', label: 'Done' },
+];
+
+const EMPTY: Record<TaskView, string> = {
+  today: 'Nothing open today. Add one small thing, or enjoy the space.',
+  tomorrow: 'Nothing planned for tomorrow yet.',
+  parked: 'Nothing parked. Parked tasks wait here, nothing is deleted.',
+  done: 'Nothing finished yet today.',
+};
+
+function meta(t: Task, today: string): string {
+  const parts: string[] = [];
+  if (t.status !== 'done' && t.dueDate && t.dueDate < today) {
+    const n = daysBetween(t.dueDate, today);
+    parts.push(`Overdue by ${n} ${n === 1 ? 'day' : 'days'}`);
+  }
+  if (t.missed && t.status !== 'done') parts.push('Missed today');
+  if (t.estimateMin) parts.push(`${t.estimateMin} min`);
+  return parts.join(' · ');
+}
+
+export function TasksScreen({ onBack, onWhy, onMenu }: { onBack: () => void; onWhy: (id: string) => void; onMenu: (id: string) => void }) {
+  const store = useStore();
+  const [view, setView] = useState<TaskView>('today');
+  const [text, setText] = useState('');
+  const list = store.lists[view];
+
+  const add = async () => {
+    if (!text.trim()) return;
+    await store.addTask({ title: text });
+    setText('');
+    setView('today');
+  };
+
+  return (
+    <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      <View style={s.head}>
+        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Home" style={s.back}><Icon name="chevron-left" size={24} /></Pressable>
+        <View style={{ flex: 1 }}>
+          <Overline>{`${store.lists.today.length} open today`}</Overline>
+          <Text style={s.title} accessibilityRole="header">Tasks</Text>
+        </View>
+      </View>
+
+      <View style={s.addRow}>
+        <TextInput
+          value={text} onChangeText={setText} onSubmitEditing={add} placeholder="Add a task, press Enter" placeholderTextColor={color.text2}
+          style={s.input} accessibilityLabel="New task" returnKeyType="done"
+        />
+        <Button label="Add" onPress={add} disabled={!text.trim()} />
+      </View>
+
+      <View style={s.seg} accessibilityRole="tablist">
+        {VIEWS.map((v) => (
+          <Pressable key={v.key} onPress={() => setView(v.key)} style={[s.segBtn, view === v.key && s.segOn]} accessibilityRole="tab" accessibilityState={{ selected: view === v.key }}>
+            <Text style={[s.segText, view === v.key && { color: '#fff' }]}>{v.label} {store.lists[v.key].length}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
+        {list.length === 0 ? (
+          <Text style={s.empty}>{EMPTY[view]}</Text>
+        ) : (
+          list.map((t, i) => (
+            <View key={t.id} style={[s.row, i > 0 && s.rowBorder]}>
+              <Pressable onPress={() => store.toggleDone(t.id)} accessibilityRole="checkbox" accessibilityState={{ checked: t.status === 'done' }} accessibilityLabel={t.title} hitSlop={8}>
+                <View style={[s.box, t.status === 'done' && s.boxOn]}>{t.status === 'done' ? <Icon name="check" size={14} tint="#fff" /> : null}</View>
+              </Pressable>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[s.rowText, t.status === 'done' && s.done]}>{t.title}</Text>
+                {meta(t, store.today) ? <Text style={s.small}>{meta(t, store.today)}</Text> : null}
+                {t.doneMinimum ? <Chip tone="ok" label="Smallest version counted" /> : null}
+              </View>
+              {t.missed && t.status !== 'done' ? (
+                <Pressable onPress={() => onWhy(t.id)} accessibilityRole="button" accessibilityLabel={`Why was ${t.title} missed?`}><Text style={s.why}>Why?</Text></Pressable>
+              ) : null}
+              <Pressable onPress={() => onMenu(t.id)} accessibilityRole="button" accessibilityLabel={`More actions for ${t.title}`} hitSlop={8}><Icon name="more-horizontal" size={20} tint={color.text2} /></Pressable>
+            </View>
+          ))
+        )}
+      </Card>
+
+      {store.top ? (
+        <Text style={s.small}>
+          Most common reason so far: {store.top.reason} ({store.top.count} of {store.top.total}). A pattern, not a cause.
+        </Text>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.bg },
+  content: { padding: space.lg, paddingTop: space.md, gap: space.md, paddingBottom: 32, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  back: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: font.title, fontWeight: '700', color: color.text, letterSpacing: -0.3 },
+  addRow: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
+  input: { flex: 1, fontSize: font.body, color: color.text, backgroundColor: color.surface, borderRadius: radius.md, borderWidth: 1, borderColor: color.border, paddingHorizontal: 14, paddingVertical: 12 },
+  seg: { flexDirection: 'row', backgroundColor: color.muted, borderRadius: 12, padding: 3, gap: 2 },
+  segBtn: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 9 },
+  segOn: { backgroundColor: color.accent },
+  segText: { fontSize: 13, fontWeight: '500', color: color.text2 },
+  empty: { padding: space.lg, color: color.text2, fontSize: font.body },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 56 },
+  rowBorder: { borderTopWidth: 1, borderTopColor: color.border },
+  box: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: color.ok, borderColor: color.ok },
+  rowText: { fontSize: font.body, color: color.text },
+  done: { color: color.text2, textDecorationLine: 'line-through' },
+  small: { fontSize: font.small, color: color.text2 },
+  why: { fontSize: font.small, color: color.text, textDecorationLine: 'underline', fontWeight: '500' },
+});

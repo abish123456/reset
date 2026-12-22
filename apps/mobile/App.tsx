@@ -3,17 +3,24 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { QuickAddSheet } from './src/components/QuickAddSheet';
+import { SkipSheet } from './src/components/SkipSheet';
+import { TaskActionsSheet } from './src/components/TaskActionsSheet';
 import { TabBar, type TabKey } from './src/components/TabBar';
 import { StoreProvider, useStore } from './src/data/store';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { Placeholder } from './src/screens/Placeholder';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { TasksScreen } from './src/screens/TasksScreen';
 import { color, space } from './src/theme';
 
 function Shell() {
   const store = useStore();
   const [tab, setTab] = useState<TabKey>('home');
   const [adding, setAdding] = useState(false);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [skipId, setSkipId] = useState<string | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const goTab = (k: TabKey) => { setTasksOpen(false); setTab(k); };
 
   if (store.error) {
     return <View style={s.center}><Text style={s.err}>Could not open your data.</Text><Text style={s.errSub}>{store.error}</Text></View>;
@@ -24,13 +31,16 @@ function Shell() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={{ flex: 1 }}>
-        {tab === 'home' && <HomeScreen onAdd={() => setAdding(true)} />}
+        {tab === 'home' && tasksOpen && <TasksScreen onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
+        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => setTasksOpen(true)} onWhy={setSkipId} />}
         {tab === 'today' && <Placeholder overline="Plan vs reality" title="Today" note="The day timeline arrives in the next M1 step." />}
         {tab === 'insights' && <Placeholder overline="Patterns, not verdicts" title="Insights" note="Insights need a few days of data first. They arrive in M2." />}
         {tab === 'settings' && <SettingsScreen />}
       </View>
-      <TabBar active={tab} onChange={setTab} onAdd={() => setAdding(true)} />
+      <TabBar active={tab} onChange={goTab} onAdd={() => setAdding(true)} />
       <QuickAddSheet visible={adding} onClose={() => setAdding(false)} />
+      <SkipSheet taskId={skipId} onClose={() => setSkipId(null)} />
+      <TaskActionsSheet taskId={menuId} onClose={() => setMenuId(null)} onWhy={setSkipId} />
     </SafeAreaView>
   );
 }

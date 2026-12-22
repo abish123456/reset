@@ -20,6 +20,8 @@ export interface Task {
   /** Seconds of tracked work. */
   workedSec: number;
   missed: boolean;
+  /** Done by doing only the smallest version. Counts as done and keeps streaks alive. */
+  doneMinimum: boolean;
   /** Parked tasks wait quietly. Nothing is ever deleted. */
   parked: boolean;
   createdAt: string; // ISO
@@ -77,3 +79,14 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   quietTo: '07:00',
   holdDuringFocus: true,
 };
+
+/** One tap on "What got in the way?". Feeds the weekly review and Insights. */
+export const SKIP_REASONS = ['Tired', 'Busy', 'Forgot', 'Not in the mood', 'Unwell', 'Plans changed', 'Other'] as const;
+export type SkipReason = (typeof SKIP_REASONS)[number];
+
+export interface SkipRecord {
+  id: Id;
+  taskId: Id | null;
+  reason: SkipReason;
+  createdAt: string; // ISO
+}

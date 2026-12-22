@@ -12,7 +12,7 @@ export function demoTasks(now: Date): Task[] {
   };
   const base = {
     projectId: null, big: false, essential: false, estimateMin: null, minimumVersion: null, dueDate: null,
-    workedSec: 0, missed: false, parked: false, completedAt: null, createdAt: iso(now), updatedAt: iso(now), status: 'pending',
+    workedSec: 0, missed: false, doneMinimum: false, parked: false, completedAt: null, createdAt: iso(now), updatedAt: iso(now), status: 'pending',
   } as const;
   return [
     { ...base, id: Crypto.randomUUID(), title: 'Send invoice to Ravi', status: 'done', big: true, essential: true, completedAt: iso(now) },

@@ -16,9 +16,9 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Local database with `expo-sqlite` on phones, browser storage on web/desktop; repository layer in `@reset/core` tested against real SQLite
 - [x] M  Home: What now, Big 3, missed card, water tile, Bad Day Mode. Still to do: Review button on the missed card (needs Daily Reset), Focus and Spent tiles (need M2), notification bell
 - [ ] M  Today: plan vs reality timeline
-- [ ] M  Tasks: add, complete, tomorrow, park (prototype: Tasks)
+- [x] M  Tasks: add, complete, tomorrow, park (opens from Home "See all tasks"; the Today tab is still a placeholder)
 - [ ] S  Quick add sheet with live parsing (core `parseQuickAdd`)
-- [ ] M  Why skip one-tap reasons
+- [x] M  Why skip one-tap reasons (seven reasons, smallest version or move to tomorrow)
 - [ ] M  Daily Reset (2 steps) and Day closed
 - [ ] M  Local notifications with the reminder ladder, quiet hours, leave days (`expo-notifications`; core `planLadder`, `shouldNotify`)
 - [ ] S  Bad Day Mode

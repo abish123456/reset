@@ -14,7 +14,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd }: { onAdd: () => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void }) {
   const store = useStore();
   const now = new Date();
   const big = bigThree(store.tasks, { badDay: store.badDay });
@@ -67,6 +67,9 @@ export function HomeScreen({ onAdd }: { onAdd: () => void }) {
             {!store.badDay ? <Button kind="soft" label="Add one" onPress={onAdd} /> : null}
           </View>
         )}
+        <Pressable onPress={onOpenTasks} accessibilityRole="button" accessibilityLabel="See all tasks" style={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>
+          <Text style={s.link}>See all tasks</Text>
+        </Pressable>
       </Card>
 
       {store.missed.length > 0 ? (
@@ -75,9 +78,14 @@ export function HomeScreen({ onAdd }: { onAdd: () => void }) {
             <Icon name="alert-circle" size={20} tint="#7A5410" />
             <View style={{ flex: 1 }}>
               <Text style={s.warnTitle}>{store.missed.length} missed today</Text>
-              <Text style={s.warnSub}>{store.missed.map((t) => t.title).join(' · ')}</Text>
             </View>
           </View>
+          {store.missed.map((t) => (
+            <Pressable key={t.id} onPress={() => onWhy(t.id)} accessibilityRole="button" accessibilityLabel={`Why was ${t.title} missed?`} style={s.missRow}>
+              <Text style={s.warnSub}>{t.title}</Text>
+              <Text style={[s.warnSub, { textDecorationLine: 'underline', fontWeight: '600' }]}>Why?</Text>
+            </Pressable>
+          ))}
         </Card>
       ) : null}
 
@@ -117,6 +125,8 @@ const s = StyleSheet.create({
   rowText: { fontSize: font.body, color: color.text },
   done: { color: color.text2, textDecorationLine: 'line-through' },
   small: { fontSize: font.small, color: color.text2 },
+  link: { fontSize: font.small, color: color.text, textDecorationLine: 'underline', fontWeight: '500' },
+  missRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 40 },
   warnTitle: { fontWeight: '600', color: '#7A5410' },
   warnSub: { color: '#7A5410', fontSize: font.small },
   tiles: { flexDirection: 'row', gap: space.sm },

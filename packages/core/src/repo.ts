@@ -1,4 +1,4 @@
-import type { Task } from './types';
+import type { SkipRecord, Task } from './types';
 
 /**
  * Storage the apps talk to. The device is the source of truth (offline first).
@@ -11,6 +11,8 @@ export interface Repo {
   /** Insert or update by id. */
   saveTask(task: Task): Promise<void>;
   deleteTask(id: string, now: Date): Promise<void>;
+  addSkip(record: SkipRecord): Promise<void>;
+  listSkips(): Promise<SkipRecord[]>;
   getSetting<T>(key: string): Promise<T | null>;
   setSetting<T>(key: string, value: T): Promise<void>;
 }
@@ -23,21 +25,25 @@ export interface Persistence {
 
 interface Snapshot {
   tasks: Task[];
+  skips?: SkipRecord[];
   settings: Record<string, unknown>;
 }
 
 /** Keeps everything in memory. Pass `persistence` (e.g. localStorage) to survive reloads. */
 export function createMemoryRepo(persistence?: Persistence): Repo {
   let tasks: Task[] = [];
+  let skips: SkipRecord[] = [];
   let settings: Record<string, unknown> = {};
-  const flush = () => persistence?.save(JSON.stringify({ tasks, settings } satisfies Snapshot));
+  const flush = () => persistence?.save(JSON.stringify({ tasks, skips, settings } satisfies Snapshot));
   return {
     async init() {
       const raw = persistence?.load();
       if (raw) {
         try {
           const snap = JSON.parse(raw) as Snapshot;
-          tasks = snap.tasks ?? [];
+          // Older snapshots predate some fields; fill them in rather than crash.
+          tasks = (snap.tasks ?? []).map((t) => ({ ...t, doneMinimum: t.doneMinimum ?? false }));
+          skips = snap.skips ?? [];
           settings = snap.settings ?? {};
         } catch {
           /* a corrupt snapshot starts fresh rather than crashing the app */
@@ -57,6 +63,13 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
       tasks = tasks.filter((t) => t.id !== id);
       flush();
     },
+    async addSkip(record) {
+      if (!skips.some((x) => x.id === record.id)) skips.push({ ...record });
+      flush();
+    },
+    async listSkips() {
+      return skips.map((r) => ({ ...r }));
+    },
     async getSetting<T>(key: string) {
       return key in settings ? (settings[key] as T) : null;
     },
@@ -74,9 +87,9 @@ export interface SqlDriver {
   all<T>(sql: string, params?: ReadonlyArray<string | number | null>): Promise<T[]>;
 }
 
-const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
-const SCHEMA_V1 = `
+export const SCHEMA_V1 = `
 create table if not exists tasks (
   id text primary key not null,
   title text not null,
@@ -102,9 +115,21 @@ create table if not exists settings (
 );
 `;
 
+/** v2: remember tasks finished via their smallest version, and why tasks were skipped. */
+export const SCHEMA_V2 = `
+alter table tasks add column done_minimum integer not null default 0;
+create table if not exists skip_reasons (
+  id text primary key not null,
+  task_id text,
+  reason text not null,
+  created_at text not null
+);
+create index if not exists skip_reasons_created on skip_reasons (created_at);
+`;
+
 interface TaskRow {
   id: string; title: string; project_id: string | null; status: Task['status'];
-  big: number; essential: number; estimate_min: number | null; minimum_version: string | null;
+  big: number; essential: number; done_minimum: number; estimate_min: number | null; minimum_version: string | null;
   due_date: string | null; worked_sec: number; missed: number; parked: number;
   completed_at: string | null; created_at: string; updated_at: string;
 }
@@ -113,7 +138,7 @@ const fromRow = (r: TaskRow): Task => ({
   id: r.id, title: r.title, projectId: r.project_id, status: r.status,
   big: r.big === 1, essential: r.essential === 1, estimateMin: r.estimate_min,
   minimumVersion: r.minimum_version, dueDate: r.due_date, workedSec: r.worked_sec,
-  missed: r.missed === 1, parked: r.parked === 1, completedAt: r.completed_at,
+  missed: r.missed === 1, doneMinimum: r.done_minimum === 1, parked: r.parked === 1, completedAt: r.completed_at,
   createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
@@ -121,9 +146,16 @@ export function createSqlRepo(db: SqlDriver): Repo {
   return {
     async init() {
       const [v] = await db.all<{ user_version: number }>('pragma user_version');
-      if ((v?.user_version ?? 0) < SCHEMA_VERSION) {
+      let version = v?.user_version ?? 0;
+      // Step through each version so a phone on any older version upgrades in place.
+      if (version < 1) {
         await db.exec(SCHEMA_V1);
-        await db.exec(`pragma user_version = ${SCHEMA_VERSION}`);
+        await db.exec('pragma user_version = 1');
+        version = 1;
+      }
+      if (version < 2) {
+        await db.exec(SCHEMA_V2);
+        await db.exec('pragma user_version = 2');
       }
     },
     async listTasks() {
@@ -133,20 +165,27 @@ export function createSqlRepo(db: SqlDriver): Repo {
     async saveTask(t) {
       await db.run(
         `insert into tasks (id, title, project_id, status, big, essential, estimate_min, minimum_version, due_date,
-           worked_sec, missed, parked, completed_at, created_at, updated_at, deleted_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)
+           worked_sec, missed, done_minimum, parked, completed_at, created_at, updated_at, deleted_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)
          on conflict(id) do update set
            title = excluded.title, project_id = excluded.project_id, status = excluded.status, big = excluded.big,
            essential = excluded.essential, estimate_min = excluded.estimate_min, minimum_version = excluded.minimum_version,
-           due_date = excluded.due_date, worked_sec = excluded.worked_sec, missed = excluded.missed, parked = excluded.parked,
+           due_date = excluded.due_date, worked_sec = excluded.worked_sec, missed = excluded.missed, done_minimum = excluded.done_minimum, parked = excluded.parked,
            completed_at = excluded.completed_at, updated_at = excluded.updated_at, deleted_at = null`,
         [t.id, t.title, t.projectId, t.status, t.big ? 1 : 0, t.essential ? 1 : 0, t.estimateMin, t.minimumVersion,
-         t.dueDate, t.workedSec, t.missed ? 1 : 0, t.parked ? 1 : 0, t.completedAt, t.createdAt, t.updatedAt],
+         t.dueDate, t.workedSec, t.missed ? 1 : 0, t.doneMinimum ? 1 : 0, t.parked ? 1 : 0, t.completedAt, t.createdAt, t.updatedAt],
       );
     },
     async deleteTask(id, now) {
       const iso = now.toISOString();
       await db.run('update tasks set deleted_at = ?, updated_at = ? where id = ?', [iso, iso, id]);
+    },
+    async addSkip(r) {
+      await db.run('insert into skip_reasons (id, task_id, reason, created_at) values (?, ?, ?, ?) on conflict(id) do nothing', [r.id, r.taskId, r.reason, r.createdAt]);
+    },
+    async listSkips() {
+      const rows = await db.all<{ id: string; task_id: string | null; reason: SkipRecord['reason']; created_at: string }>('select * from skip_reasons order by created_at, id');
+      return rows.map((r) => ({ id: r.id, taskId: r.task_id, reason: r.reason, createdAt: r.created_at }));
     },
     async getSetting<T>(key: string) {
       const [row] = await db.all<{ value: string }>('select value from settings where key = ?', [key]);

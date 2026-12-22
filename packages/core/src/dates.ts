@@ -27,3 +27,10 @@ export function daysBetween(from: string, to: string): number {
   const b = Date.parse(to + 'T00:00:00Z');
   return Math.round((b - a) / 86_400_000);
 }
+
+/** Add (or subtract) whole days to a YYYY-MM-DD day. */
+export function addDays(day: string, n: number): string {
+  const d = new Date(day + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
