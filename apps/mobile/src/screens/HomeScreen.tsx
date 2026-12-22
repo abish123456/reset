@@ -1,80 +1,125 @@
-import { bigThree, missedToday, pickWhatNow, type Task } from '@reset/core';
-import { useMemo, useState } from 'react';
+import { bigThree, daysBetween, greeting, longDate, type Task } from '@reset/core';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { seedTasks } from '../data/seed';
+import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
+import { WATER_GOAL, useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
-const TODAY = '2026-12-21'; // M1: replace with the device date
+function dueText(t: Task, today: string): string {
+  const parts: string[] = [];
+  if (t.dueDate && t.dueDate < today) {
+    const n = daysBetween(t.dueDate, today);
+    parts.push(`Overdue by ${n} ${n === 1 ? 'day' : 'days'}`);
+  } else if (t.dueDate === today) parts.push('Due today');
+  if (t.estimateMin) parts.push(`about ${t.estimateMin} min`);
+  return parts.join(' · ');
+}
 
-export function HomeScreen() {
-  const [tasks, setTasks] = useState<Task[]>(seedTasks);
-  const [badDay, setBadDay] = useState(false);
-
-  const now = useMemo(() => pickWhatNow(tasks, { badDay, today: TODAY }), [tasks, badDay]);
-  const big = useMemo(() => bigThree(tasks, { badDay }), [tasks, badDay]);
-  const missed = useMemo(() => missedToday(tasks), [tasks]);
-
-  const toggle = (id: string) =>
-    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: t.status === 'done' ? 'pending' : 'done' } : t)));
+export function HomeScreen({ onAdd }: { onAdd: () => void }) {
+  const store = useStore();
+  const now = new Date();
+  const big = bigThree(store.tasks, { badDay: store.badDay });
+  const doneBig = big.filter((t) => t.status === 'done').length;
+  const hero = store.whatNow;
 
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
-      <Text style={s.overline}>Monday 21 December</Text>
-      <Text style={s.title}>Good evening</Text>
+      <ScreenTitle overline={longDate(now)} title={`${greeting(now.getHours())}`} />
 
       <View style={s.hero}>
-        <Text style={s.heroOver}>WHAT NOW</Text>
-        <Text style={s.heroTitle}>{now ? now.title : 'Nothing needs you right now'}</Text>
-        {now?.minimumVersion ? <Text style={s.heroSub}>Smallest version: {now.minimumVersion}</Text> : null}
+        <Overline light>What now</Overline>
+        {hero ? (
+          <>
+            <Text style={s.heroTitle} accessibilityRole="header">{hero.title}</Text>
+            {dueText(hero, store.today) ? <Text style={s.heroSub}>{dueText(hero, store.today)}</Text> : null}
+            {hero.minimumVersion ? <Text style={s.heroSub}>Smallest version: {hero.minimumVersion}</Text> : null}
+            <View style={s.heroActions}>
+              <Button kind="onDark" icon="play" label={hero.status === 'progress' ? 'In progress' : 'Just start · 5 min'} onPress={() => store.startTask(hero.id)} disabled={hero.status === 'progress'} />
+              <Button kind="ghostOnDark" label="Show another" onPress={store.showAnother} />
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={s.heroTitle}>{store.badDay ? 'Nothing essential right now' : 'Nothing planned yet'}</Text>
+            <Text style={s.heroSub}>{store.badDay ? 'Bad Day Mode is on. Rest counts.' : 'Add one small thing to begin.'}</Text>
+            {!store.badDay ? <View style={s.heroActions}><Button kind="onDark" icon="plus" label="Add a task" onPress={onAdd} /></View> : null}
+          </>
+        )}
       </View>
 
-      <Text style={s.h2}>Today's Big 3</Text>
-      <View style={s.card}>
-        {big.map((t) => (
-          <Pressable key={t.id} onPress={() => toggle(t.id)} style={s.row} accessibilityRole="checkbox" accessibilityState={{ checked: t.status === 'done' }}>
-            <View style={[s.box, t.status === 'done' && s.boxOn]} />
-            <Text style={[s.rowText, t.status === 'done' && s.done]}>{t.title}</Text>
-          </Pressable>
-        ))}
+      <View style={s.rowBetween}>
+        <Text style={s.h2} accessibilityRole="header">Today's Big 3</Text>
+        {big.length ? <Text style={s.small}>{doneBig} of {big.length} done</Text> : null}
       </View>
+      <Card style={{ paddingVertical: space.sm }}>
+        {big.length ? (
+          big.map((t) => (
+            <Pressable key={t.id} onPress={() => store.toggleDone(t.id)} style={s.row} accessibilityRole="checkbox" accessibilityState={{ checked: t.status === 'done' }} accessibilityLabel={t.title}>
+              <View style={[s.box, t.status === 'done' && s.boxOn]}>{t.status === 'done' ? <Icon name="check" size={14} tint="#fff" /> : null}</View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.rowText, t.status === 'done' && s.done]}>{t.title}</Text>
+                {t.status !== 'done' && dueText(t, store.today) ? <Text style={s.small}>{dueText(t, store.today)}</Text> : null}
+              </View>
+            </Pressable>
+          ))
+        ) : (
+          <View style={{ padding: space.md, gap: space.sm }}>
+            <Text style={s.rowText}>{store.badDay ? 'Bad Day Mode: only essentials show here.' : 'Pick up to three things that matter today.'}</Text>
+            {!store.badDay ? <Button kind="soft" label="Add one" onPress={onAdd} /> : null}
+          </View>
+        )}
+      </Card>
 
-      {missed.length > 0 ? (
-        <View style={[s.card, s.warn]}>
-          <Text style={s.warnTitle}>{missed.length} missed today</Text>
-          <Text style={s.warnSub}>{missed.map((t) => t.title).join(' · ')}</Text>
-        </View>
+      {store.missed.length > 0 ? (
+        <Card tone="warn">
+          <View style={s.row}>
+            <Icon name="alert-circle" size={20} tint="#7A5410" />
+            <View style={{ flex: 1 }}>
+              <Text style={s.warnTitle}>{store.missed.length} missed today</Text>
+              <Text style={s.warnSub}>{store.missed.map((t) => t.title).join(' · ')}</Text>
+            </View>
+          </View>
+        </Card>
       ) : null}
 
-      <View style={[s.card, s.rowBetween]}>
+      <View style={s.tiles}>
+        <Pressable style={s.tile} onPress={store.addWater} accessibilityRole="button" accessibilityLabel={`Water ${store.water} of ${WATER_GOAL}. Tap to add a glass`}>
+          <Text style={s.small}>Water</Text>
+          <Text style={s.tileValue}>{store.water} / {WATER_GOAL}</Text>
+          <Text style={s.small}>tap to add</Text>
+        </Pressable>
+        <View style={s.tile}><Text style={s.small}>Focus</Text><Text style={s.tileValue}>0m</Text><Text style={s.small}>of 3h</Text></View>
+        <View style={s.tile}><Text style={s.small}>Spent</Text><Text style={s.tileValue}>₹0</Text><Text style={s.small}>of ₹1,000</Text></View>
+      </View>
+
+      <Card style={s.rowBetween}>
         <View style={{ flex: 1 }}>
           <Text style={s.rowText}>Bad Day Mode</Text>
           <Text style={s.small}>Essentials only, streaks protected</Text>
         </View>
-        <Switch value={badDay} onValueChange={setBadDay} trackColor={{ true: color.accent }} />
-      </View>
+        <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent }} accessibilityLabel="Bad Day Mode" />
+      </Card>
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.bg },
-  content: { padding: space.lg, paddingTop: 64, gap: space.md },
-  overline: { fontSize: 12, letterSpacing: 0.6, color: color.text2, textTransform: 'uppercase' },
-  title: { fontSize: font.title, fontWeight: '700', color: color.text },
+  content: { padding: space.lg, paddingTop: space.xl, gap: space.md, paddingBottom: 32, maxWidth: 720, width: '100%', alignSelf: 'center' },
   hero: { backgroundColor: color.accent, borderRadius: radius.xl, padding: space.xl, gap: space.sm },
-  heroOver: { color: 'rgba(255,255,255,0.65)', fontSize: 12, letterSpacing: 0.8 },
   heroTitle: { color: '#fff', fontSize: 22, fontWeight: '600' },
   heroSub: { color: 'rgba(255,255,255,0.75)', fontSize: font.small },
-  h2: { fontSize: font.h2, fontWeight: '600', color: color.text, marginTop: space.sm },
-  card: { backgroundColor: color.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: 1, borderColor: color.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
+  heroActions: { flexDirection: 'row', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' },
+  h2: { fontSize: font.h2, fontWeight: '600', color: color.text },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  box: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: color.border },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 48 },
+  box: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: color.ok, borderColor: color.ok },
-  rowText: { fontSize: font.body, color: color.text, flexShrink: 1 },
+  rowText: { fontSize: font.body, color: color.text },
   done: { color: color.text2, textDecorationLine: 'line-through' },
   small: { fontSize: font.small, color: color.text2 },
-  warn: { backgroundColor: color.warnSoft, borderColor: color.warnSoft },
   warnTitle: { fontWeight: '600', color: '#7A5410' },
   warnSub: { color: '#7A5410', fontSize: font.small },
+  tiles: { flexDirection: 'row', gap: space.sm },
+  tile: { flex: 1, backgroundColor: color.surface, borderRadius: radius.lg, padding: space.md, gap: 2, borderWidth: 1, borderColor: color.border },
+  tileValue: { fontSize: 20, fontWeight: '700', color: color.text },
 });

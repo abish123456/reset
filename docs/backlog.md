@@ -12,9 +12,9 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] Install Rust so the desktop shell can build
 
 ## M1. Daily loop on one phone, no accounts (offline only)
-- [ ] S  Navigation: tab bar (Home, Today, Quick add, Insights, Settings)
-- [ ] M  Local database with `expo-sqlite`; repository layer using `@reset/core` types
-- [ ] M  Home: What now, Big 3, missed card, tiles (prototype: Home)
+- [x] S  Navigation: tab bar (Home, Today, Quick add, Insights, Settings). Today and Insights are placeholders
+- [x] M  Local database with `expo-sqlite` on phones, browser storage on web/desktop; repository layer in `@reset/core` tested against real SQLite
+- [x] M  Home: What now, Big 3, missed card, water tile, Bad Day Mode. Still to do: Review button on the missed card (needs Daily Reset), Focus and Spent tiles (need M2), notification bell
 - [ ] M  Today: plan vs reality timeline
 - [ ] M  Tasks: add, complete, tomorrow, park (prototype: Tasks)
 - [ ] S  Quick add sheet with live parsing (core `parseQuickAdd`)

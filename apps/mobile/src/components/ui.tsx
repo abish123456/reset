@@ -1,0 +1,78 @@
+import { Feather } from '@expo/vector-icons';
+import type { ComponentProps, ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { color, font, radius, space } from '../theme';
+
+export type IconName = ComponentProps<typeof Feather>['name'];
+
+export function Icon({ name, size = 20, tint = color.text }: { name: IconName; size?: number; tint?: string }) {
+  return <Feather name={name} size={size} color={tint} />;
+}
+
+export function Card({ children, style, tone }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: 'warn' }) {
+  return <View style={[s.card, tone === 'warn' && s.cardWarn, style]}>{children}</View>;
+}
+
+export function Overline({ children, light }: { children: ReactNode; light?: boolean }) {
+  return <Text style={[s.overline, light && { color: 'rgba(255,255,255,0.65)' }]}>{String(children).toUpperCase()}</Text>;
+}
+
+export function Button({
+  label, onPress, kind = 'primary', disabled, icon,
+}: { label: string; onPress: () => void; kind?: 'primary' | 'soft' | 'onDark' | 'ghostOnDark'; disabled?: boolean; icon?: IconName }) {
+  const dark = kind === 'primary';
+  const tint = kind === 'primary' ? '#fff' : kind === 'onDark' ? color.accent : kind === 'ghostOnDark' ? '#fff' : color.text;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        s.btn,
+        dark && { backgroundColor: color.accent },
+        kind === 'soft' && { backgroundColor: color.muted },
+        kind === 'onDark' && { backgroundColor: '#fff' },
+        kind === 'ghostOnDark' && { backgroundColor: 'rgba(255,255,255,0.16)' },
+        disabled && { opacity: 0.45 },
+        pressed && { opacity: 0.8 },
+      ]}
+    >
+      {icon ? <Icon name={icon} size={16} tint={tint} /> : null}
+      <Text style={[s.btnText, { color: tint }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function Chip({ label, tone }: { label: string; tone?: 'ok' | 'warn' | 'bad' }) {
+  const bg = tone === 'ok' ? color.okSoft : tone === 'warn' ? color.warnSoft : tone === 'bad' ? color.badSoft : color.muted;
+  const fg = tone === 'ok' ? color.ok : tone === 'warn' ? '#7A5410' : tone === 'bad' ? color.bad : color.text2;
+  return (
+    <View style={[s.chip, { backgroundColor: bg }]}>
+      <Text style={{ color: fg, fontSize: 12, fontWeight: '500' }}>{label}</Text>
+    </View>
+  );
+}
+
+export function ScreenTitle({ overline, title, right }: { overline?: string; title: string; right?: ReactNode }) {
+  return (
+    <View style={s.titleRow}>
+      <View style={{ flex: 1 }}>
+        {overline ? <Overline>{overline}</Overline> : null}
+        <Text style={s.title} accessibilityRole="header">{title}</Text>
+      </View>
+      {right}
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: color.surface, borderRadius: radius.lg, padding: space.lg, gap: space.md, borderWidth: 1, borderColor: color.border },
+  cardWarn: { backgroundColor: color.warnSoft, borderColor: color.warnSoft },
+  overline: { fontSize: 11, letterSpacing: 0.8, color: color.text2, fontWeight: '600' },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: radius.md },
+  btnText: { fontSize: 15, fontWeight: '600' },
+  chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, alignSelf: 'flex-start' },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  title: { fontSize: font.title, fontWeight: '700', color: color.text, letterSpacing: -0.3 },
+});

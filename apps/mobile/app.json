@@ -26,7 +26,8 @@
     "scheme": "reset",
     "backgroundColor": "#F7F7F5",
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sqlite"
     ]
   }
 }
