@@ -11,6 +11,7 @@ import { onResponse } from './src/data/notify';
 import { StoreProvider, useStore } from './src/data/store';
 import type { InboxItem, TaskView } from '@reset/core';
 import { DailyResetScreen } from './src/screens/DailyResetScreen';
+import { OnboardingScreen } from './src/screens/OnboardingScreen';
 import { LockScreen } from './src/screens/LockScreen';
 import { FocusScreen } from './src/screens/FocusScreen';
 import { FocusSessionScreen } from './src/screens/FocusSessionScreen';
@@ -88,6 +89,13 @@ function Shell() {
     return (
       <SafeAreaView style={s.root} edges={['top', 'bottom']}>
         <LockScreen />
+      </SafeAreaView>
+    );
+  }
+  if (store.onboardingNeeded) {
+    return (
+      <SafeAreaView style={s.root} edges={['top', 'bottom']}>
+        <OnboardingScreen />
       </SafeAreaView>
     );
   }

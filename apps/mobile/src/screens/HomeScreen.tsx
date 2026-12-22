@@ -119,6 +119,13 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
+      {!store.weeklyPlan && store.profileGoals.length > 0 ? (
+        <Card style={{ gap: space.sm }}>
+          <Overline>Your focus</Overline>
+          <Text style={s.small}>Focus: {store.profileGoals.join(' · ')}</Text>
+        </Card>
+      ) : null}
+
       {store.dayRecord ? (
         <Card style={s.rowBetween}>
           <View style={{ flex: 1 }}>

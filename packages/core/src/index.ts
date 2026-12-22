@@ -16,3 +16,4 @@ export * from './weekly';
 export * from './exportData';
 export * from './insights';
 export * from './appLock';
+export * from './onboarding';

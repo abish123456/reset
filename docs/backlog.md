@@ -31,7 +31,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Insights with sample sizes ("pattern, not cause")
 - [x] S  App lock (biometrics or device PIN)
 - [x] M  Export my data (JSON and CSV). Needed before trusting free-tier Supabase
-- [ ] M  Goal-first onboarding
+- [x] M  Goal-first onboarding
 
 ## M3. Accounts and sync
 - [ ] M  Email and password sign-in

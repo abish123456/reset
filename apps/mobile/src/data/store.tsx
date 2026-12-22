@@ -1,4 +1,5 @@
 import {
+  focusGoals, needsOnboarding, planOnboarding, skippedProfile, type Nudge, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
   backupFilename, backupJson, buildBackup, buildCsv, csvFilename, type AllData, type CsvKind,
   addDays, finishWeekly, planFreshStart, quietDays, shouldOfferFreshStart, weekSummary, weekStart, weeklyActive, weeklyDue,
@@ -9,7 +10,6 @@ import {
 import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { demoTasks } from './demo';
 import { openRepo } from './db';
 import * as notify from './notify';
 import * as deviceAuth from './deviceAuth';
@@ -127,6 +127,13 @@ interface Store {
   /** Park every open task (nothing is deleted) and clear missed marks. Returns how many were parked. */
   startFresh(): Promise<number>;
   dismissFreshStart(): void;
+  /** True on a brand new install, until onboarding is finished or skipped. */
+  onboardingNeeded: boolean;
+  /** The goals picked in onboarding that can also be this week's focus. Empty if skipped. */
+  profileGoals: string[];
+  /** Save the starter steps the user kept, their goals and notification choice. */
+  completeOnboarding(input: { goals: string[]; stepIds: string[]; nudge: Nudge }): Promise<void>;
+  skipOnboarding(): Promise<void>;
   lock: LockSettings;
   /** Whether this device can ask for a fingerprint, face or PIN. Null until checked. */
   lockSupported: boolean | null;
@@ -176,6 +183,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [snoozes, setSnoozes] = useState<PlannedNotification[]>([]);
   const [permission, setPermission] = useState<notify.Permission>('unsupported');
   const [tick, setTick] = useState(0);
+  const [profile, setProfile] = useState<OnboardingProfile | null>(null);
+  const [onboardingNeeded, setOnboardingNeeded] = useState(false);
   const [lock, setLockState] = useState<LockSettings>(() => mergeLockSettings(null));
   const [lockSupported, setLockSupported] = useState<boolean | null>(null);
   const [locked, setLocked] = useState(false);
@@ -194,11 +203,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         const r = await openRepo();
         repo.current = r;
-        if (__DEV__ && !(await r.getSetting<boolean>('demoSeeded')) && (await r.listTasks()).length === 0) {
-          for (const t of demoTasks(new Date())) await r.saveTask(t);
-          await r.setSetting('demoSeeded', true);
-        }
-        setTasks(await r.listTasks());
+        const savedTasks = await r.listTasks();
+        const savedProfile = await r.getSetting<OnboardingProfile>('profile.onboarding');
+        setProfile(savedProfile);
+        setOnboardingNeeded(needsOnboarding(savedProfile, savedTasks.length));
+        setTasks(savedTasks);
         setSkips(await r.listSkips());
         setBadDayState((await r.getSetting<boolean>(`badDay:${today}`)) ?? false);
         setWater((await r.getSetting<number>(`water:${today}`)) ?? 0);
@@ -496,6 +505,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dismissFreshStart() {
         setFreshStartDays(null);
       },
+      onboardingNeeded,
+      profileGoals: focusGoals(profile?.goals ?? []),
+      async completeOnboarding({ goals, stepIds, nudge }) {
+        const plan = planOnboarding({ goals, stepIds, nudge, now: new Date(), today, makeId: () => Crypto.randomUUID() });
+        for (const t of plan.tasks) await persist(t);
+        await repo.current!.setSetting('profile.onboarding', plan.profile);
+        setProfile(plan.profile);
+        setOnboardingNeeded(false);
+        // Last, so the permission prompt on a phone comes after the screen has already moved on.
+        await this.setNotifSettings(plan.notif);
+      },
+      async skipOnboarding() {
+        const p = skippedProfile(new Date());
+        await repo.current!.setSetting('profile.onboarding', p);
+        setProfile(p);
+        setOnboardingNeeded(false);
+      },
       lock,
       lockSupported,
       locked,
@@ -617,7 +643,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

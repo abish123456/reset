@@ -20,7 +20,7 @@ export function WeeklyResetScreen({ onClose, onDone }: { onClose: () => void; on
   const store = useStore();
   const [sum, setSum] = useState<WeekSummary | null>(null);
   const [change, setChange] = useState<string | null>(null);
-  const [goals, setGoals] = useState<string[]>(store.weekly?.goals ?? []);
+  const [goals, setGoals] = useState<string[]>(store.weekly?.goals ?? store.profileGoals);
   const [finished, setFinished] = useState(false);
 
   useEffect(() => { void store.loadWeekSummary().then(setSum); }, []); // eslint-disable-line react-hooks/exhaustive-deps
