@@ -11,6 +11,7 @@ import { onResponse } from './src/data/notify';
 import { StoreProvider, useStore } from './src/data/store';
 import type { InboxItem, TaskView } from '@reset/core';
 import { DailyResetScreen } from './src/screens/DailyResetScreen';
+import { AccountScreen } from './src/screens/AccountScreen';
 import { OnboardingScreen } from './src/screens/OnboardingScreen';
 import { LockScreen } from './src/screens/LockScreen';
 import { FocusScreen } from './src/screens/FocusScreen';
@@ -45,6 +46,7 @@ function Shell() {
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [freshOpen, setFreshOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [pauseId, setPauseId] = useState<string | null>(null);
   const [focusNote, setFocusNote] = useState<string | null>(null);
   const [tasksView, setTasksView] = useState<TaskView>('today');
@@ -103,6 +105,13 @@ function Shell() {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
         <FreshStartScreen onClose={() => { setFreshOpen(false); goTab('home'); }} />
+      </SafeAreaView>
+    );
+  }
+  if (accountOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <AccountScreen onBack={() => setAccountOpen(false)} />
       </SafeAreaView>
     );
   }
@@ -169,7 +178,7 @@ function Shell() {
         {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onWeekly={() => setWeeklyOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setNotifView('inbox'); }} />}
         {tab === 'today' && <TodayScreen onPlan={setPlanId} onReviewTomorrow={() => { setTasksView('tomorrow'); setTasksOpen(true); setTab('home'); }} />}
         {tab === 'insights' && <InsightsScreen onWeekly={() => setWeeklyOpen(true)} />}
-        {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} onExport={() => setExportOpen(true)} />}
+        {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} onExport={() => setExportOpen(true)} onAccount={() => setAccountOpen(true)} />}
       </View>
       <TabBar active={tab} onChange={goTab} onAdd={() => setAdding(true)} />
       <QuickAddSheet visible={adding} onClose={() => setAdding(false)} />

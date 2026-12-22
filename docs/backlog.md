@@ -34,7 +34,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Goal-first onboarding
 
 ## M3. Accounts and sync
-- [ ] M  Email and password sign-in
+- [x] M  Email and password sign-in. Optional account in Settings (sign in, create account, "check your email", sign out). Session kept in secure storage and restored on launch. Signing out never touches local data. Browser-tested with a fake account server (build with `EXPO_PUBLIC_FAKE_AUTH=1`); NOT yet tried against the real Supabase project or on a phone. Not done: "Forgot password" (needs a reset page in `apps/web` and the redirect URL allowed in Supabase), Google sign-in is the next item. Signing in as a different person on a phone that already has data needs a rule when sync is built
 - [ ] M  Google sign-in
 - [ ] L  Sync: push and pull by `updated_at`, soft deletes, conflict rule (last write wins)
 - [ ] S  Sync status in Settings ("Local only" / "Synced")

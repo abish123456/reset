@@ -8,4 +8,9 @@ Schema lives in `migrations/`. Free tier notes: no automatic backups and the pro
 3. Run `migrations/0001_init.sql` in the dashboard SQL editor (or with the Supabase CLI: `supabase db push`).
 4. Authentication -> Providers: keep Email on; add Google when you reach milestone M2.
 
+## Sign-in settings (Supabase dashboard -> Authentication)
+- **Confirm email** (Sign In / Providers -> Email): when on, new people must open an emailed link before they can sign in, and the app shows "Check your email". The free built-in email sender allows only a few emails an hour, so for a private beta with friends either turn this off, or set up your own SMTP sender. The app handles both.
+- **Site URL / redirect URLs**: the confirmation link opens this address. Until "Forgot password" and deep links are built it only needs to land somewhere sensible, for example the Vercel URL.
+- **Password length**: the app asks for at least 8 characters when creating an account.
+
 Row-level security is on for every table: a signed-in user can only read and write their own rows.

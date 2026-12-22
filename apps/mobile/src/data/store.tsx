@@ -1,4 +1,5 @@
 import {
+  type AccountState, type SignInResult, type SignUpResult,
   focusGoals, needsOnboarding, planOnboarding, skippedProfile, type Nudge, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
   backupFilename, backupJson, buildBackup, buildCsv, csvFilename, type AllData, type CsvKind,
@@ -10,6 +11,7 @@ import {
 import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { authService } from './authService';
 import { openRepo } from './db';
 import * as notify from './notify';
 import * as deviceAuth from './deviceAuth';
@@ -134,6 +136,14 @@ interface Store {
   /** Save the starter steps the user kept, their goals and notification choice. */
   completeOnboarding(input: { goals: string[]; stepIds: string[]; nudge: Nudge }): Promise<void>;
   skipOnboarding(): Promise<void>;
+  /** Optional account. The app works fully without one; signing out never removes local data. */
+  account: AccountState;
+  /** False when this build has no server details. */
+  accountConfigured: boolean;
+  signUp(email: string, password: string): Promise<SignUpResult>;
+  signIn(email: string, password: string): Promise<SignInResult>;
+  /** An error message, or null once signed out. */
+  signOut(): Promise<string | null>;
   lock: LockSettings;
   /** Whether this device can ask for a fingerprint, face or PIN. Null until checked. */
   lockSupported: boolean | null;
@@ -184,6 +194,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [permission, setPermission] = useState<notify.Permission>('unsupported');
   const [tick, setTick] = useState(0);
   const [profile, setProfile] = useState<OnboardingProfile | null>(null);
+  const [account, setAccount] = useState<AccountState>({ status: 'loading' });
   const [onboardingNeeded, setOnboardingNeeded] = useState(false);
   const [lock, setLockState] = useState<LockSettings>(() => mergeLockSettings(null));
   const [lockSupported, setLockSupported] = useState<boolean | null>(null);
@@ -240,6 +251,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     })();
   }, [today]);
+
+  // Restore a saved account on launch, then follow sign-in and sign-out. Failing to reach the server never blocks the app.
+  useEffect(() => {
+    let alive = true;
+    void authService.init().then((u) => { if (alive) setAccount(u ? { status: 'in', user: u } : { status: 'out' }); });
+    const off = authService.onChange((u) => setAccount(u ? { status: 'in', user: u } : { status: 'out' }));
+    return () => { alive = false; off(); };
+  }, []);
 
   const persist = useCallback(async (next: Task) => {
     await repo.current!.saveTask(next);
@@ -516,6 +535,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // Last, so the permission prompt on a phone comes after the screen has already moved on.
         await this.setNotifSettings(plan.notif);
       },
+      account,
+      accountConfigured: authService.configured,
+      async signUp(email, password) {
+        const r = await authService.signUp(email, password);
+        if (r.kind === 'signedIn') setAccount({ status: 'in', user: r.user });
+        return r;
+      },
+      async signIn(email, password) {
+        const r = await authService.signIn(email, password);
+        if (r.kind === 'signedIn') setAccount({ status: 'in', user: r.user });
+        return r;
+      },
+      signOut: () => authService.signOut(),
       async skipOnboarding() {
         const p = skippedProfile(new Date());
         await repo.current!.setSetting('profile.onboarding', p);
@@ -643,7 +675,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

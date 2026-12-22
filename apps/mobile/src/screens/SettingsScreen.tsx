@@ -1,12 +1,13 @@
-import { GRACE_OPTIONS } from '@reset/core';
+import { accountSummary, GRACE_OPTIONS } from '@reset/core';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
-export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void }) {
+export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, onAccount }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
   const store = useStore();
+  const acct = accountSummary(store.account, store.accountConfigured);
   const [lockNote, setLockNote] = useState<string | null>(null);
   const toggleLock = async (on: boolean) => {
     setLockNote(null);
@@ -20,6 +21,16 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport }:
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
       <ScreenTitle overline="RE:SET" title="Settings" />
+      <Card>
+        <Pressable onPress={onAccount} accessibilityRole="button" accessibilityLabel={`Account. ${acct.title}`} style={s.row}>
+          <View style={s.avatar}><Icon name="user" size={20} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body} numberOfLines={1}>{acct.title}</Text>
+            <Text style={s.small}>{acct.detail}</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
+      </Card>
       <Card>
         <View style={s.row}>
           <View style={{ flex: 1 }}>
@@ -87,7 +98,7 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport }:
       </Card>
       <Card>
         <Text style={s.body}>Your data stays on this device.</Text>
-        <Text style={s.small}>No account and no AI. Sync is optional and arrives later. Version 0.1 · private beta.</Text>
+        <Text style={s.small}>No AI, and an account is optional. Sync arrives in a later update. Version 0.1 · private beta.</Text>
       </Card>
     </ScrollView>
   );
@@ -97,6 +108,7 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   body: { fontSize: font.body, color: color.text },
   small: { fontSize: font.small, color: color.text2 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   pill: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: color.muted },
   pillOn: { backgroundColor: color.accent },

@@ -23,4 +23,4 @@ Confirmed with the owner on 2026-12-21 unless marked **proposed**.
 - Vercel Hobby: non-commercial use only.
 
 ## Not built yet
-Sync, sign-in, local database, notifications, every screen except a first Home. See `backlog.md`.
+Sync, Google sign-in, "Forgot password", the Work module, the desktop shell. See `backlog.md`.
