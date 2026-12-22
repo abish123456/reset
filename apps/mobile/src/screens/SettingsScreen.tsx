@@ -1,10 +1,22 @@
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { GRACE_OPTIONS } from '@reset/core';
+import { useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
-import { color, font, space } from '../theme';
+import { color, font, radius, space } from '../theme';
 
 export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void }) {
   const store = useStore();
+  const [lockNote, setLockNote] = useState<string | null>(null);
+  const toggleLock = async (on: boolean) => {
+    setLockNote(null);
+    if (!on) { await store.turnOffLock(); return; }
+    const out = await store.turnOnLock();
+    if (out.kind !== 'unlocked') setLockNote(out.message);
+  };
+  const lockHelp = store.lockSupported
+    ? "Asks for your fingerprint, face or phone PIN when you open the app."
+    : Platform.OS === 'web' ? 'App lock works on phones, not in the browser.' : "Set up a fingerprint, face or PIN in your phone's settings first.";
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
       <ScreenTitle overline="RE:SET" title="Settings" />
@@ -42,6 +54,28 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport }:
           <Icon name="chevron-right" size={20} tint={color.text2} />
         </Pressable>
       </Card>
+      <Card style={{ gap: space.md }}>
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>App lock</Text>
+            <Text style={s.small}>{lockHelp}</Text>
+          </View>
+          <Switch value={store.lock.enabled} onValueChange={toggleLock} disabled={!store.lockSupported && !store.lock.enabled} trackColor={{ true: color.accent }} accessibilityLabel="App lock" />
+        </View>
+        {lockNote ? <Text accessibilityLiveRegion="polite" style={s.small}>{lockNote}</Text> : null}
+        {store.lock.enabled ? (
+          <View style={{ gap: space.sm }}>
+            <Text style={s.small}>Lock again</Text>
+            <View style={s.pills} accessibilityRole="radiogroup">
+              {GRACE_OPTIONS.map((o) => (
+                <Pressable key={o.sec} onPress={() => store.setLockGrace(o.sec)} accessibilityRole="radio" accessibilityState={{ selected: store.lock.graceSec === o.sec }} accessibilityLabel={o.label} style={[s.pill, store.lock.graceSec === o.sec && s.pillOn]}>
+                  <Text style={[s.pillText, store.lock.graceSec === o.sec && { color: '#fff' }]}>{o.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </Card>
       <Card>
         <Pressable onPress={onExport} accessibilityRole="button" accessibilityLabel="Export my data" style={s.row}>
           <View style={{ flex: 1 }}>
@@ -63,4 +97,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   body: { fontSize: font.body, color: color.text },
   small: { fontSize: font.small, color: color.text2 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  pill: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: color.muted },
+  pillOn: { backgroundColor: color.accent },
+  pillText: { fontSize: 14, fontWeight: '600', color: color.text },
 });

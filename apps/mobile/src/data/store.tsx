@@ -1,4 +1,5 @@
 import {
+  authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
   backupFilename, backupJson, buildBackup, buildCsv, csvFilename, type AllData, type CsvKind,
   addDays, finishWeekly, planFreshStart, quietDays, shouldOfferFreshStart, weekSummary, weekStart, weeklyActive, weeklyDue,
   addToGoal, hasGoal, applySkip, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
@@ -11,6 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { demoTasks } from './demo';
 import { openRepo } from './db';
 import * as notify from './notify';
+import * as deviceAuth from './deviceAuth';
 import { saveTextFile } from './saveFile';
 
 export const WATER_GOAL = 8;
@@ -125,6 +127,17 @@ interface Store {
   /** Park every open task (nothing is deleted) and clear missed marks. Returns how many were parked. */
   startFresh(): Promise<number>;
   dismissFreshStart(): void;
+  lock: LockSettings;
+  /** Whether this device can ask for a fingerprint, face or PIN. Null until checked. */
+  lockSupported: boolean | null;
+  /** True while the lock screen should cover the app. */
+  locked: boolean;
+  /** Shows the phone's prompt. Unlocks on success, or when the phone has no screen lock to ask for. */
+  unlock(): Promise<AuthOutcome>;
+  /** Confirms with the phone's prompt first, so a lock you cannot open is never switched on. */
+  turnOnLock(): Promise<AuthOutcome>;
+  turnOffLock(): Promise<void>;
+  setLockGrace(sec: number): Promise<void>;
   /** Every closed day (Daily Reset record), read from storage. Insights uses it for energy patterns. */
   loadDayRecords(): Promise<DayRecord[]>;
   /** Save everything as one JSON backup, or one table as a CSV. Returns a short message for the screen. */
@@ -163,6 +176,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [snoozes, setSnoozes] = useState<PlannedNotification[]>([]);
   const [permission, setPermission] = useState<notify.Permission>('unsupported');
   const [tick, setTick] = useState(0);
+  const [lock, setLockState] = useState<LockSettings>(() => mergeLockSettings(null));
+  const [lockSupported, setLockSupported] = useState<boolean | null>(null);
+  const [locked, setLocked] = useState(false);
+  const lockRef = useRef(lock);
+  lockRef.current = lock;
+  const leftAt = useRef<number | null>(null);
+  /** True while the phone's prompt is open, so it does not count as leaving the app. */
+  const authBusy = useRef(false);
+  const lockBooted = useRef(false);
   const inboxRef = useRef<InboxItem[]>([]);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const today = localDay(new Date());
@@ -194,6 +216,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setPauses(await r.listPauses());
         setMoneyState(mergeMoneySettings(await r.getSetting<Partial<MoneySettings>>('money.settings')));
         setWeekly((await r.getSetting<WeeklyRecord>('weekly.latest')) ?? null);
+        const savedLock = mergeLockSettings(await r.getSetting<Partial<LockSettings>>('lock.settings'));
+        setLockState(savedLock);
+        setLockSupported(await deviceAuth.supported());
+        // Locked from the first frame, so nothing shows before the lock screen. Only at launch, not on a later reload.
+        if (!lockBooted.current) { lockBooted.current = true; setLocked(savedLock.enabled); }
         // Fresh Start: read when the app was last opened before marking it opened now.
         const away = quietDays(await r.getSetting<string>('lastOpened'), today);
         await r.setSetting('lastOpened', today);
@@ -215,6 +242,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const id = setInterval(() => setTick((n) => n + 1), 60_000);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setTick((n) => n + 1); });
     return () => { clearInterval(id); sub.remove(); };
+  }, []);
+
+  // Lock again after the app has been away for longer than the chosen time.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') {
+        if (!authBusy.current) leftAt.current = Date.now();
+      } else if (s === 'active') {
+        if (shouldLockOnReturn(lockRef.current, leftAt.current, Date.now())) setLocked(true);
+        leftAt.current = null;
+      }
+    });
+    return () => sub.remove();
   }, []);
 
   useEffect(() => {
@@ -456,6 +496,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       dismissFreshStart() {
         setFreshStartDays(null);
       },
+      lock,
+      lockSupported,
+      locked,
+      async unlock() {
+        authBusy.current = true;
+        try {
+          const out = authOutcome(await deviceAuth.authenticate('Unlock RE:SET'));
+          if (out.kind !== 'retry') setLocked(false);
+          return out;
+        } finally {
+          authBusy.current = false;
+        }
+      },
+      async turnOnLock() {
+        authBusy.current = true;
+        try {
+          const out = authOutcome(await deviceAuth.authenticate('Confirm to turn on App lock'), 'enable');
+          if (out.kind === 'unlocked') {
+            const next = { ...lockRef.current, enabled: true };
+            await repo.current!.setSetting('lock.settings', next);
+            setLockState(next);
+          }
+          return out;
+        } finally {
+          authBusy.current = false;
+        }
+      },
+      async turnOffLock() {
+        const next = { ...lockRef.current, enabled: false };
+        await repo.current!.setSetting('lock.settings', next);
+        setLockState(next);
+      },
+      async setLockGrace(sec) {
+        const next = { ...lockRef.current, graceSec: sec };
+        await repo.current!.setSetting('lock.settings', next);
+        setLockState(next);
+      },
       async loadDayRecords() {
         const all = await repo.current!.listSettings();
         return Object.entries(all)
@@ -540,7 +617,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

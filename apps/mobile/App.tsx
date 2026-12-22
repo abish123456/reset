@@ -11,6 +11,7 @@ import { onResponse } from './src/data/notify';
 import { StoreProvider, useStore } from './src/data/store';
 import type { InboxItem, TaskView } from '@reset/core';
 import { DailyResetScreen } from './src/screens/DailyResetScreen';
+import { LockScreen } from './src/screens/LockScreen';
 import { FocusScreen } from './src/screens/FocusScreen';
 import { FocusSessionScreen } from './src/screens/FocusSessionScreen';
 import { NotificationSettingsScreen } from './src/screens/NotificationSettingsScreen';
@@ -82,6 +83,13 @@ function Shell() {
   }
   if (!store.ready) {
     return <View style={s.center}><ActivityIndicator color={color.accent} /></View>;
+  }
+  if (store.locked) {
+    return (
+      <SafeAreaView style={s.root} edges={['top', 'bottom']}>
+        <LockScreen />
+      </SafeAreaView>
+    );
   }
   if (freshOpen) {
     return (

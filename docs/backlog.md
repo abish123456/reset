@@ -29,7 +29,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Focus: Just start 5-minute session (pause, keep going, park a thought), session history and parked thoughts. Running session is saved so it survives closing the app. Time counts towards the task (feeds Today lane lengths). Still to do: Focus tile on Daily Reset, held reminders (needs notifications)
 - [x] M  Weekly Reset: Monday-to-today summary (done, focus, spent, days closed, energy) with change against last week, biggest blocker with its sample size, one change for next week, up to 3 focus areas, shown on Home all week; Sunday 18:00 reminder and Home card. Fresh Start: offered after 3 days away (and from Settings); parks open tasks, clears missed marks, deletes nothing. Browser-tested, NOT tried on a phone. Not done: Sunday card/reminder only unit-tested (needs a real Sunday), no streaks yet so Fresh Start makes no streak claims
 - [x] M  Insights with sample sizes ("pattern, not cause")
-- [ ] S  App lock (biometrics or device PIN)
+- [x] S  App lock (biometrics or device PIN)
 - [x] M  Export my data (JSON and CSV). Needed before trusting free-tier Supabase
 - [ ] M  Goal-first onboarding
 
