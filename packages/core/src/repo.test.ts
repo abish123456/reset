@@ -4,7 +4,7 @@ import { createMemoryRepo, createSqlRepo, daysBetween, greeting, localDay, longD
 
 const task = (o: Partial<Task> & { id: string }): Task => ({
   title: o.id, projectId: null, status: 'pending', big: false, essential: false, estimateMin: null,
-  minimumVersion: null, dueDate: null, workedSec: 0, missed: false, doneMinimum: false, parked: false,
+  minimumVersion: null, dueDate: null, workedSec: 0, missed: false, doneMinimum: false, startTime: null, parked: false,
   createdAt: '2026-12-21T08:00:00Z', completedAt: null, updatedAt: '2026-12-21T08:00:00Z', ...o,
 });
 

@@ -30,9 +30,9 @@ function meta(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function TasksScreen({ onBack, onWhy, onMenu }: { onBack: () => void; onWhy: (id: string) => void; onMenu: (id: string) => void }) {
+export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { initialView?: TaskView; onBack: () => void; onWhy: (id: string) => void; onMenu: (id: string) => void }) {
   const store = useStore();
-  const [view, setView] = useState<TaskView>('today');
+  const [view, setView] = useState<TaskView>(initialView);
   const [text, setText] = useState('');
   const [showAll, setShowAll] = useState(false);
   // Bad Day Mode narrows Today to essentials. Nothing is hidden for good: "Show everything" brings it back.

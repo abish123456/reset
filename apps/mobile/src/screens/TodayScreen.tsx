@@ -1,0 +1,155 @@
+import { buildToday, formatDuration, formatTime, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
+import { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Card, Icon, Overline, ScreenTitle } from '../components/ui';
+import { useStore } from '../data/store';
+import { color, font, radius, space } from '../theme';
+
+const HOUR_H = 56;
+const GUTTER = 44;
+const SHOW_UNSCHEDULED = 6;
+
+const TONE: Record<BlockTone, { bg: string; border: string; fg: string }> = {
+  plan: { bg: color.muted, border: color.border, fg: color.text },
+  ok: { bg: color.okSoft, border: color.ok, fg: color.ok },
+  warn: { bg: color.warnSoft, border: color.warn, fg: '#7A5410' },
+  bad: { bg: color.badSoft, border: color.bad, fg: color.bad },
+};
+
+/** Plan vs reality: what you planned (grey) next to what happened (coloured). */
+export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: string) => void; onReviewTomorrow: () => void }) {
+  const store = useStore();
+  const now = new Date();
+  const view = useMemo(() => buildToday(store.tasks, store.skips, store.today), [store.tasks, store.skips, store.today]);
+  const planned = useMemo(() => layoutBlocks(view.planned), [view.planned]);
+  const recorded = useMemo(() => layoutBlocks(view.recorded), [view.recorded]);
+  const load = tomorrowLoad(store.tasks, store.today);
+  const unscheduled = store.badDay ? view.unscheduled.filter((t) => t.essential) : view.unscheduled;
+
+  const hours = (view.windowEnd - view.windowStart) / 60;
+  const height = hours * HOUR_H;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const showNow = nowMin >= view.windowStart && nowMin <= view.windowEnd;
+  const empty = view.planned.length === 0 && view.recorded.length === 0;
+  const y = (min: number) => ((min - view.windowStart) / 60) * HOUR_H;
+
+  const lane = (blocks: LaidOutBlock[], press: boolean) => (
+    <View style={[s.lane, { height }]}>
+      {blocks.map((b) => {
+        const t = TONE[b.tone];
+        const h = Math.max(24, ((b.endMin - b.startMin) / 60) * HOUR_H - 3);
+        const body = (
+          <>
+            <Text style={[s.blockTitle, { color: t.fg }]} numberOfLines={1}>{b.title}</Text>
+            {b.sub && h >= 40 ? <Text style={[s.blockSub, { color: t.fg }]} numberOfLines={1}>{b.sub}</Text> : null}
+          </>
+        );
+        const style = [s.block, { top: y(b.startMin), height: h, left: `${(b.col / b.cols) * 100}%` as `${number}%`, width: `${(100 / b.cols) - 1}%` as `${number}%`, backgroundColor: t.bg, borderColor: t.border }];
+        const label = `${b.title}, ${formatTime(b.startMin)} to ${formatTime(b.endMin)}${b.sub ? `, ${b.sub}` : ''}`;
+        return press ? (
+          <Pressable key={b.id} onPress={() => onPlan(b.taskId)} style={style} accessibilityRole="button" accessibilityLabel={`${label}. Change the time`}>{body}</Pressable>
+        ) : (
+          <View key={b.id} style={style} accessible accessibilityLabel={label}>{body}</View>
+        );
+      })}
+    </View>
+  );
+
+  return (
+    <ScrollView style={s.page} contentContainerStyle={s.content}>
+      <ScreenTitle
+        overline={longDate(now)}
+        title="Today"
+        right={
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={s.cap}>Planned {formatDuration(view.plannedMin)}</Text>
+            <Text style={s.strong}>{view.plannedDone} of {view.plannedCount} done</Text>
+          </View>
+        }
+      />
+
+      {load.over ? (
+        <Card tone="warn" style={s.rowBetween}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.warnTitle}>Tomorrow is full</Text>
+            <Text style={s.warnSub}>{formatDuration(load.plannedMin)} planned, about {formatDuration(load.capacityMin)} fits. Move something?</Text>
+          </View>
+          <Pressable onPress={onReviewTomorrow} accessibilityRole="button" accessibilityLabel="Review tomorrow's tasks"><Text style={s.link}>Review</Text></Pressable>
+        </Card>
+      ) : null}
+
+      <Card style={{ gap: space.sm }}>
+        <View style={s.laneHead}>
+          <View style={{ width: GUTTER }} />
+          <View style={{ flex: 1 }}><Overline>Planned</Overline></View>
+          <View style={{ flex: 1 }}><Overline>Recorded</Overline></View>
+        </View>
+        {empty ? <Text style={s.empty}>Nothing on the timeline yet. Give a task a time below and it appears here.</Text> : null}
+        <View style={{ flexDirection: 'row', height, marginTop: 8 }}>
+          <View style={{ width: GUTTER }}>
+            {Array.from({ length: hours + 1 }, (_, i) => (
+              <Text key={i} style={[s.hour, { top: i * HOUR_H - 7 }]}>{formatTime(view.windowStart + i * 60)}</Text>
+            ))}
+          </View>
+          <View style={{ flex: 1, flexDirection: 'row', gap: space.sm }}>
+            {Array.from({ length: hours + 1 }, (_, i) => <View key={i} pointerEvents="none" style={[s.gridLine, { top: i * HOUR_H }]} />)}
+            {lane(planned, true)}
+            {lane(recorded, false)}
+            {showNow ? <View pointerEvents="none" style={[s.nowLine, { top: y(nowMin) }]} /> : null}
+          </View>
+        </View>
+      </Card>
+
+      <Card style={{ gap: space.md }}>
+        <Text style={s.h3} accessibilityRole="header">Not scheduled</Text>
+        {unscheduled.length === 0 ? (
+          <Text style={s.cap}>{store.badDay ? 'No essentials waiting for a time.' : 'Everything open today has a time. Nice.'}</Text>
+        ) : (
+          unscheduled.slice(0, SHOW_UNSCHEDULED).map((t) => (
+            <View key={t.id} style={s.rowBetween}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rowText}>{t.title}</Text>
+                {t.estimateMin ? <Text style={s.cap}>{formatDuration(t.estimateMin)}</Text> : null}
+              </View>
+              <Pressable onPress={() => onPlan(t.id)} accessibilityRole="button" accessibilityLabel={`Plan ${t.title}`} hitSlop={8}>
+                <Text style={s.link}>Plan it</Text>
+              </Pressable>
+            </View>
+          ))
+        )}
+        {unscheduled.length > SHOW_UNSCHEDULED ? <Text style={s.cap}>{unscheduled.length - SHOW_UNSCHEDULED} more in Tasks.</Text> : null}
+      </Card>
+
+      <Card style={{ gap: 6 }}>
+        <View style={s.row}><Icon name="info" size={16} tint={color.text2} /><Overline>Reading the lanes</Overline></View>
+        <Text style={s.cap}>
+          Grey is what you planned. Coloured is what happened: green is done, amber is the smallest version (still counts), red is missed or skipped.
+          A finished task ends at the time you ticked it off. Its length shows once time tracking arrives.
+        </Text>
+      </Card>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.bg },
+  content: { padding: space.lg, paddingTop: space.xl, gap: space.md, paddingBottom: 32, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  cap: { fontSize: font.small, color: color.text2 },
+  strong: { fontSize: font.body, fontWeight: '600', color: color.text },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  rowText: { fontSize: font.body, color: color.text, fontWeight: '500' },
+  h3: { fontSize: font.h2, fontWeight: '600', color: color.text },
+  link: { fontSize: font.small, color: color.text, textDecorationLine: 'underline', fontWeight: '600' },
+  warnTitle: { fontWeight: '600', color: '#7A5410' },
+  warnSub: { color: '#7A5410', fontSize: font.small },
+  empty: { fontSize: font.small, color: color.text2, paddingVertical: space.sm },
+  laneHead: { flexDirection: 'row', gap: space.sm },
+  hour: { position: 'absolute', left: 0, fontSize: 11, color: color.text2, fontVariant: ['tabular-nums'] },
+  gridLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: color.border },
+  lane: { flex: 1, position: 'relative' },
+  block: { position: 'absolute', borderRadius: 10, borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4, overflow: 'hidden', justifyContent: 'center' },
+  blockTitle: { fontSize: 12, fontWeight: '600' },
+  blockSub: { fontSize: 11, opacity: 0.9 },
+  nowLine: { position: 'absolute', left: -4, right: 0, height: 2, backgroundColor: color.bad, borderRadius: 1 },
+});

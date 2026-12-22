@@ -42,7 +42,7 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
         try {
           const snap = JSON.parse(raw) as Snapshot;
           // Older snapshots predate some fields; fill them in rather than crash.
-          tasks = (snap.tasks ?? []).map((t) => ({ ...t, doneMinimum: t.doneMinimum ?? false }));
+          tasks = (snap.tasks ?? []).map((t) => ({ ...t, doneMinimum: t.doneMinimum ?? false, startTime: t.startTime ?? null }));
           skips = snap.skips ?? [];
           settings = snap.settings ?? {};
         } catch {
@@ -87,7 +87,7 @@ export interface SqlDriver {
   all<T>(sql: string, params?: ReadonlyArray<string | number | null>): Promise<T[]>;
 }
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const SCHEMA_V1 = `
 create table if not exists tasks (
@@ -127,17 +127,22 @@ create table if not exists skip_reasons (
 create index if not exists skip_reasons_created on skip_reasons (created_at);
 `;
 
+/** v3: a planned start time (HH:MM) so tasks can sit on the Today timeline. */
+export const SCHEMA_V3 = `
+alter table tasks add column start_time text;
+`;
+
 interface TaskRow {
   id: string; title: string; project_id: string | null; status: Task['status'];
   big: number; essential: number; done_minimum: number; estimate_min: number | null; minimum_version: string | null;
-  due_date: string | null; worked_sec: number; missed: number; parked: number;
+  due_date: string | null; start_time: string | null; worked_sec: number; missed: number; parked: number;
   completed_at: string | null; created_at: string; updated_at: string;
 }
 
 const fromRow = (r: TaskRow): Task => ({
   id: r.id, title: r.title, projectId: r.project_id, status: r.status,
   big: r.big === 1, essential: r.essential === 1, estimateMin: r.estimate_min,
-  minimumVersion: r.minimum_version, dueDate: r.due_date, workedSec: r.worked_sec,
+  minimumVersion: r.minimum_version, dueDate: r.due_date, startTime: r.start_time, workedSec: r.worked_sec,
   missed: r.missed === 1, doneMinimum: r.done_minimum === 1, parked: r.parked === 1, completedAt: r.completed_at,
   createdAt: r.created_at, updatedAt: r.updated_at,
 });
@@ -156,6 +161,11 @@ export function createSqlRepo(db: SqlDriver): Repo {
       if (version < 2) {
         await db.exec(SCHEMA_V2);
         await db.exec('pragma user_version = 2');
+        version = 2;
+      }
+      if (version < 3) {
+        await db.exec(SCHEMA_V3);
+        await db.exec('pragma user_version = 3');
       }
     },
     async listTasks() {
@@ -165,15 +175,15 @@ export function createSqlRepo(db: SqlDriver): Repo {
     async saveTask(t) {
       await db.run(
         `insert into tasks (id, title, project_id, status, big, essential, estimate_min, minimum_version, due_date,
-           worked_sec, missed, done_minimum, parked, completed_at, created_at, updated_at, deleted_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)
+           worked_sec, missed, done_minimum, parked, completed_at, created_at, updated_at, start_time, deleted_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)
          on conflict(id) do update set
            title = excluded.title, project_id = excluded.project_id, status = excluded.status, big = excluded.big,
            essential = excluded.essential, estimate_min = excluded.estimate_min, minimum_version = excluded.minimum_version,
            due_date = excluded.due_date, worked_sec = excluded.worked_sec, missed = excluded.missed, done_minimum = excluded.done_minimum, parked = excluded.parked,
-           completed_at = excluded.completed_at, updated_at = excluded.updated_at, deleted_at = null`,
+           completed_at = excluded.completed_at, updated_at = excluded.updated_at, start_time = excluded.start_time, deleted_at = null`,
         [t.id, t.title, t.projectId, t.status, t.big ? 1 : 0, t.essential ? 1 : 0, t.estimateMin, t.minimumVersion,
-         t.dueDate, t.workedSec, t.missed ? 1 : 0, t.doneMinimum ? 1 : 0, t.parked ? 1 : 0, t.completedAt, t.createdAt, t.updatedAt],
+         t.dueDate, t.workedSec, t.missed ? 1 : 0, t.doneMinimum ? 1 : 0, t.parked ? 1 : 0, t.completedAt, t.createdAt, t.updatedAt, t.startTime],
       );
     },
     async deleteTask(id, now) {

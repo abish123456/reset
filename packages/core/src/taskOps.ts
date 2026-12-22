@@ -32,7 +32,14 @@ export const moveToTomorrow = (t: Task, today: string, now: Date): Task =>
 /** Essential tasks stay on screen in Bad Day Mode. */
 export const setEssential = (t: Task, on: boolean, now: Date): Task => stamp(t, now, { essential: on });
 
-export const park = (t: Task, now: Date): Task => stamp(t, now, { parked: true, missed: false });
+// Parking takes a task off the timeline too: a parked task has no time slot.
+export const park = (t: Task, now: Date): Task => stamp(t, now, { parked: true, missed: false, startTime: null });
+
+/** Give a task a time today. An overdue or undated task becomes due today, because planning it means doing it today. */
+export const schedule = (t: Task, startTime: string, durationMin: number, today: string, now: Date): Task =>
+  stamp(t, now, { startTime, estimateMin: durationMin, dueDate: today });
+
+export const unschedule = (t: Task, now: Date): Task => stamp(t, now, { startTime: null });
 
 export const unpark = (t: Task, today: string, now: Date): Task => stamp(t, now, { parked: false, dueDate: today });
 

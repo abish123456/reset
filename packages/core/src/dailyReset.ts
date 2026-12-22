@@ -124,7 +124,7 @@ export function planCloseDay(
       const id = ctx.newId();
       changed.set(id, {
         id, title, projectId: null, status: 'pending', big: true, essential: false, estimateMin: null,
-        minimumVersion: null, dueDate: tmr, workedSec: 0, missed: false, doneMinimum: false, parked: false,
+        minimumVersion: null, dueDate: tmr, workedSec: 0, missed: false, doneMinimum: false, startTime: null, parked: false,
         createdAt: stamp, completedAt: null, updatedAt: stamp,
       });
     }

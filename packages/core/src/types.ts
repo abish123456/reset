@@ -17,6 +17,8 @@ export interface Task {
   /** The smallest step that still counts ("2-minute version"). */
   minimumVersion: string | null;
   dueDate: string | null; // YYYY-MM-DD
+  /** Planned start on the due day, 24-hour "HH:MM". With estimateMin it puts the task on the Today timeline. */
+  startTime: string | null;
   /** Seconds of tracked work. */
   workedSec: number;
   missed: boolean;

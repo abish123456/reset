@@ -1,5 +1,5 @@
 import {
-  applySkip, complete, localDay, missedToday, moveToTomorrow, park, pickWhatNow, planCloseDay, reopen, scorecard, setEssential, splitTasks, topReason, unpark,
+  applySkip, complete, localDay, missedToday, moveToTomorrow, park, pickWhatNow, planCloseDay, reopen, schedule, scorecard, setEssential, splitTasks, topReason, unpark, unschedule,
   type CloseDayInput, type DayRecord, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
@@ -42,6 +42,9 @@ interface Store {
   startTask(id: string): Promise<void>;
   /** Essential tasks stay on screen in Bad Day Mode. */
   toggleEssential(id: string): Promise<void>;
+  /** Put a task on today's timeline. "startTime" is 24-hour HH:MM. */
+  scheduleTask(id: string, startTime: string, durationMin: number): Promise<void>;
+  unscheduleTask(id: string): Promise<void>;
   moveToTomorrow(id: string): Promise<void>;
   park(id: string): Promise<void>;
   unpark(id: string): Promise<void>;
@@ -119,12 +122,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const now = new Date().toISOString();
         await persist({
           id: Crypto.randomUUID(), title: t, projectId: null, status: 'pending', big, essential, estimateMin,
-          minimumVersion: null, dueDate: dueDate === undefined ? today : dueDate, workedSec: 0, missed: false, doneMinimum: false, parked: false,
+          minimumVersion: null, dueDate: dueDate === undefined ? today : dueDate, workedSec: 0, missed: false, doneMinimum: false, startTime: null, parked: false,
           createdAt: now, completedAt: null, updatedAt: now,
         });
       },
       toggleDone: (id) => apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now))),
       startTask: (id) => apply(id, (t, now) => ({ ...t, status: 'progress', updatedAt: now.toISOString() })),
+      scheduleTask: (id, startTime, durationMin) => apply(id, (t, now) => schedule(t, startTime, durationMin, today, now)),
+      unscheduleTask: (id) => apply(id, (t, now) => unschedule(t, now)),
       toggleEssential: (id) => apply(id, (t, now) => setEssential(t, !t.essential, now)),
       moveToTomorrow: (id) => apply(id, (t, now) => moveToTomorrow(t, today, now)),
       park: (id) => apply(id, (t, now) => park(t, now)),

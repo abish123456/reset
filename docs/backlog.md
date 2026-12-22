@@ -15,7 +15,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] S  Navigation: tab bar (Home, Today, Quick add, Insights, Settings). Today and Insights are placeholders
 - [x] M  Local database with `expo-sqlite` on phones, browser storage on web/desktop; repository layer in `@reset/core` tested against real SQLite
 - [x] M  Home: What now, Big 3, missed card, water tile, Bad Day Mode. Review button on the missed card done. Still to do: Focus and Spent tiles (need M2), notification bell
-- [ ] M  Today: plan vs reality timeline
+- [x] M  Today: plan vs reality timeline. Tasks get a start time and length (Plan it); finished tasks are drawn ending when ticked off, their length shows once time tracking exists (M2 Focus)
 - [x] M  Tasks: add, complete, tomorrow, park (opens from Home "See all tasks"; the Today tab is still a placeholder)
 - [x] S  Quick add sheet with live parsing: days ("tomorrow", "friday"), estimates ("90 min"), glasses of water, type override. Expenses wait for M2 Money
 - [x] M  Why skip one-tap reasons (seven reasons, smallest version or move to tomorrow)
