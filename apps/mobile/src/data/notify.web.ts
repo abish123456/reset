@@ -1,15 +1,14 @@
-import type { PlannedNotification } from '@reset/core';
+import type { Answer, PlannedNotification } from '@reset/core';
 
 /**
  * Browsers cannot schedule notifications for a closed app, so on the web reminders only
  * show up in the in-app inbox. Phones use notify.ts.
  */
 export type Permission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
-export type NotifAction = 'done' | 'snooze' | 'skip' | 'open';
 export interface NotifResponse {
   id: string;
-  action: NotifAction;
-  taskId: string | null;
+  action: Answer | 'open';
+  item: PlannedNotification;
 }
 
 export const canScheduleOnDevice = false;

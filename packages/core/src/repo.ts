@@ -157,7 +157,7 @@ export interface SqlDriver {
   all<T>(sql: string, params?: ReadonlyArray<string | number | null>): Promise<T[]>;
 }
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export const SCHEMA_V1 = `
 create table if not exists tasks (
@@ -220,6 +220,12 @@ create table if not exists parked_thoughts (
 );
 `;
 
+/** v6: repeating tasks. */
+export const SCHEMA_V6 = `
+alter table tasks add column repeat_rule text;
+alter table tasks add column series_id text;
+`;
+
 /** v5: expenses and Purchase Pauses. */
 export const SCHEMA_V5 = `
 create table if not exists expenses (
@@ -251,7 +257,7 @@ interface TaskRow {
   id: string; title: string; project_id: string | null; status: Task['status'];
   big: number; essential: number; done_minimum: number; estimate_min: number | null; minimum_version: string | null;
   due_date: string | null; start_time: string | null; worked_sec: number; missed: number; parked: number;
-  completed_at: string | null; created_at: string; updated_at: string;
+  completed_at: string | null; created_at: string; updated_at: string; repeat_rule: string | null; series_id: string | null;
 }
 
 const fromRow = (r: TaskRow): Task => ({
@@ -260,6 +266,7 @@ const fromRow = (r: TaskRow): Task => ({
   minimumVersion: r.minimum_version, dueDate: r.due_date, startTime: r.start_time, workedSec: r.worked_sec,
   missed: r.missed === 1, doneMinimum: r.done_minimum === 1, parked: r.parked === 1, completedAt: r.completed_at,
   createdAt: r.created_at, updatedAt: r.updated_at,
+  ...(r.repeat_rule ? { repeat: r.repeat_rule as Task['repeat'] } : {}), ...(r.series_id ? { seriesId: r.series_id } : {}),
 });
 
 export function createSqlRepo(db: SqlDriver): Repo {
@@ -291,6 +298,11 @@ export function createSqlRepo(db: SqlDriver): Repo {
       if (version < 5) {
         await db.exec(SCHEMA_V5);
         await db.exec('pragma user_version = 5');
+        version = 5;
+      }
+      if (version < 6) {
+        await db.exec(SCHEMA_V6);
+        await db.exec('pragma user_version = 6');
       }
     },
     async listTasks() {
@@ -300,15 +312,15 @@ export function createSqlRepo(db: SqlDriver): Repo {
     async saveTask(t) {
       await db.run(
         `insert into tasks (id, title, project_id, status, big, essential, estimate_min, minimum_version, due_date,
-           worked_sec, missed, done_minimum, parked, completed_at, created_at, updated_at, start_time, deleted_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)
+           worked_sec, missed, done_minimum, parked, completed_at, created_at, updated_at, start_time, repeat_rule, series_id, deleted_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null)
          on conflict(id) do update set
            title = excluded.title, project_id = excluded.project_id, status = excluded.status, big = excluded.big,
            essential = excluded.essential, estimate_min = excluded.estimate_min, minimum_version = excluded.minimum_version,
            due_date = excluded.due_date, worked_sec = excluded.worked_sec, missed = excluded.missed, done_minimum = excluded.done_minimum, parked = excluded.parked,
-           completed_at = excluded.completed_at, updated_at = excluded.updated_at, start_time = excluded.start_time, deleted_at = null`,
+           completed_at = excluded.completed_at, updated_at = excluded.updated_at, start_time = excluded.start_time, repeat_rule = excluded.repeat_rule, series_id = excluded.series_id, deleted_at = null`,
         [t.id, t.title, t.projectId, t.status, t.big ? 1 : 0, t.essential ? 1 : 0, t.estimateMin, t.minimumVersion,
-         t.dueDate, t.workedSec, t.missed ? 1 : 0, t.doneMinimum ? 1 : 0, t.parked ? 1 : 0, t.completedAt, t.createdAt, t.updatedAt, t.startTime],
+         t.dueDate, t.workedSec, t.missed ? 1 : 0, t.doneMinimum ? 1 : 0, t.parked ? 1 : 0, t.completedAt, t.createdAt, t.updatedAt, t.startTime, t.repeat ?? null, t.seriesId ?? null],
       );
     },
     async deleteTask(id, now) {

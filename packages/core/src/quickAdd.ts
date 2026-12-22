@@ -1,4 +1,5 @@
-import { addDays } from './dates';
+import type { RepeatChoice } from './repeat';
+import { addDays, weekdayOf } from './dates';
 import type { ExpenseCategory, PayMethod } from './types';
 
 export type QuickAddKind = 'expense' | 'task' | 'water' | 'activity' | 'reading' | 'note';
@@ -22,31 +23,31 @@ export interface QuickAddResult {
   /** "Today", "Tomorrow" or "Fri 25 Dec", for the preview chip. */
   dueLabel: string | null;
   estimateMin: number | null;
+  /** "every day", "weekdays", "every friday" at the end of the text. */
+  repeat: RepeatChoice | null;
   /** Glasses of water named in the text ("2 glasses"), otherwise 1. */
   glasses: number;
+  /** An amount named in the text ("500 ml", "1 litre"), otherwise null. */
+  ml: number | null;
 }
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const weekday = (day: string): number => {
-  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  return new Date(y, m - 1, d).getDay();
-};
-
 /** "Today", "Tomorrow", otherwise "Fri 25 Dec". */
 export function dayLabel(day: string, today: string): string {
   if (day === today) return 'Today';
   if (day === addDays(today, 1)) return 'Tomorrow';
   const [, m, d] = day.split('-').map(Number) as [number, number, number];
-  return `${DAY_NAMES[weekday(day)]} ${d} ${MONTHS[m - 1]}`;
+  return `${DAY_NAMES[weekdayOf(day)]} ${d} ${MONTHS[m - 1]}`;
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** A trailing "20 min" or "1 hour". */
 const EST = /\s+(\d+(?:\.\d+)?)\s*(min|mins|minute|minutes|h|hr|hrs|hour|hours)$/i;
+const REPEAT = /\s+(daily|every ?day|weekdays|every\s+weekday|weekly|every\s+week|every\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday))$/i;
 /** A trailing day word, with an optional "by", "on" or "for" before it. */
 const WHEN = /(?:\s+(by|on|for))?\s+(today|tonight|tomorrow|tmrw|sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs|rsday)?|fri(?:day)?|sat(?:urday)?|in\s+(\d{1,2})\s+days?)$/i;
 /** Short weekday words ("sun", "sat", "wed") are real words too, so they only count after by, on or for. */
@@ -55,10 +56,28 @@ const WHEN = /(?:\s+(by|on|for))?\s+(today|tonight|tomorrow|tmrw|sun(?:day)?|mon
  * Pull a day and a time estimate off the END of a task line: "call mom tomorrow", "write report friday 90 min".
  * A weekday means its next occurrence, never today. Nothing is removed if it would leave no title.
  */
-export function parseTaskDetails(text: string, today?: string): { title: string; dueDate: string | null; estimateMin: number | null } {
+export function parseTaskDetails(text: string, today?: string): { title: string; dueDate: string | null; estimateMin: number | null; repeat: RepeatChoice | null } {
   let rest = text.trim();
   let estimateMin: number | null = null;
   let dueDate: string | null = null;
+  let repeat: RepeatChoice | null = null;
+
+  // "daily", "every day", "weekdays", "every week", "every friday". Taken off before and after the time estimate.
+  const takeRepeat = () => {
+    if (!today || repeat) return;
+    const m = rest.match(REPEAT);
+    if (!m || !rest.slice(0, m.index).trim()) return;
+    const w = m[1]!.toLowerCase().replace(/\s+/g, ' ');
+    if (w === 'daily' || w === 'every day' || w === 'everyday') repeat = 'daily';
+    else if (w.includes('weekday')) repeat = 'weekdays';
+    else {
+      repeat = 'weekly';
+      const target = WEEKDAYS.indexOf(w.replace('every ', ''));
+      if (target >= 0) dueDate = addDays(today, (target - weekdayOf(today) + 7) % 7);
+    }
+    rest = rest.slice(0, m.index).trim();
+  };
+  takeRepeat();
 
   const est = rest.match(EST);
   if (est && rest.slice(0, est.index).trim()) {
@@ -66,7 +85,8 @@ export function parseTaskDetails(text: string, today?: string): { title: string;
     estimateMin = Math.max(1, Math.round(/^h/i.test(est[2]!) ? n * 60 : n));
     rest = rest.slice(0, est.index).trim();
   }
-  if (today) {
+  takeRepeat();
+  if (today && !dueDate) {
     const when = rest.match(WHEN);
     const w = when?.[2]?.toLowerCase() ?? '';
     const shortDay = /^(sun|mon|tue|tues|wed|thu|thurs|fri|sat)$/.test(w) && !when![1];
@@ -76,13 +96,13 @@ export function parseTaskDetails(text: string, today?: string): { title: string;
       else if (when[3]) dueDate = addDays(today, Number(when[3]));
       else {
         const target = WEEKDAYS.findIndex((d) => d.startsWith(w.slice(0, 3)));
-        const ahead = ((target - weekday(today) + 7) % 7) || 7;
+        const ahead = ((target - weekdayOf(today) + 7) % 7) || 7;
         dueDate = addDays(today, ahead);
       }
       rest = rest.slice(0, when.index).trim();
     }
   }
-  return { title: cap(rest), dueDate, estimateMin };
+  return { title: cap(rest), dueDate, estimateMin, repeat };
 }
 
 const FOOD = /\b(chai|tea|coffee|lunch|dinner|snack|biryani|juice)\b/;
@@ -119,16 +139,20 @@ export function parseExpense(input: string): ParsedExpense | null {
 export function parseQuickAdd(input: string, forced?: QuickAddKind, today?: string): QuickAddResult {
   const text = input.trim();
   const expense = parseExpense(text);
-  const kind: QuickAddKind =
-    forced ?? (expense ? 'expense' : /^(drank|water|glass|\d+\s*glass)/i.test(text) ? 'water' : text ? 'task' : 'expense');
   const details = parseTaskDetails(text, today);
+  const kind: QuickAddKind =
+    forced ?? (expense ? 'expense' : /^(drank|water|glass|\d+\s*glass|\d+\s*ml\b)/i.test(text) && !details.repeat ? 'water' : text ? 'task' : 'expense');
   const g = text.match(/(\d+)\s*glass/i);
+  const amount = text.match(/(\d+(?:\.\d+)?)\s*(ml|l|litres?|liters?)\b/i);
+  const ml = amount ? Math.min(2000, Math.round(Number(amount[1]) * (amount[2]!.toLowerCase() === 'ml' ? 1 : 1000))) || null : null;
   return {
     kind, text, expense,
     title: details.title,
     dueDate: details.dueDate,
     dueLabel: details.dueDate && today ? dayLabel(details.dueDate, today) : null,
     estimateMin: details.estimateMin,
+    repeat: details.repeat,
     glasses: g ? Math.min(8, Math.max(1, Number(g[1]))) : 1,
+    ml,
   };
 }

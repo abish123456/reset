@@ -28,6 +28,9 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
+/** 0 is Sunday, for a YYYY-MM-DD day. */
+export const weekdayOf = (day: string): number => new Date(day + 'T00:00:00Z').getUTCDay();
+
 /** Add (or subtract) whole days to a YYYY-MM-DD day. */
 export function addDays(day: string, n: number): string {
   const d = new Date(day + 'T00:00:00Z');

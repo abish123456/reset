@@ -1,4 +1,5 @@
 import { localDay } from './dates';
+import { repeatLabel } from './repeat';
 import type { Expense, FocusSession, ParkedThought, PurchasePause, SkipRecord, Task } from './types';
 
 /** Everything the app stores, in one place, as the repo lists it. */
@@ -78,8 +79,8 @@ export function buildCsv(kind: CsvKind, data: AllData): string {
   switch (kind) {
     case 'tasks':
       return toCsv(
-        ['title', 'status', 'due_date', 'start_time', 'estimate_min', 'worked_min', 'big_3', 'essential', 'parked', 'missed', 'done_smallest_version', 'created_at', 'completed_at'],
-        data.tasks.map((t) => [t.title, t.status, t.dueDate, t.startTime, t.estimateMin, Math.round(t.workedSec / 60), t.big, t.essential, t.parked, t.missed, t.doneMinimum, t.createdAt, t.completedAt]),
+        ['title', 'status', 'due_date', 'start_time', 'estimate_min', 'worked_min', 'big_3', 'essential', 'parked', 'missed', 'done_smallest_version', 'created_at', 'completed_at', 'repeats'],
+        data.tasks.map((t) => [t.title, t.status, t.dueDate, t.startTime, t.estimateMin, Math.round(t.workedSec / 60), t.big, t.essential, t.parked, t.missed, t.doneMinimum, t.createdAt, t.completedAt, t.repeat ? repeatLabel(t.repeat) : '']),
       );
     case 'expenses':
       return toCsv(

@@ -23,6 +23,14 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Local notifications: reminder ladder (+10, +30), quiet hours, leave days (today/tomorrow), Daily Reset nudge at 21:00, held during focus, essentials only on a bad day, tasks marked missed quietly once the ladder has passed, action buttons Done / Snooze 10 / Skip. Built and tested in the browser (inbox only); NOT yet tried on a real phone. Not scheduled yet: Weekly Reset and Purchase Pause (features not built)
 - [x] S  Bad Day Mode: per day (switches off tomorrow), essential flag, Essentials list on Home, Today narrowed to essentials. Reminders will pause in it once they exist
 - [x] S  Notification inbox (bell on Home, unread badge, grouped by day) and notification settings. A test reminder button is on the settings screen
+- [x] M  Repeating tasks (every day, weekdays, weekly): pick in Quick add or type "walk every day", with an optional reminder time. Each day gets its own copy, a missed day does not pile up, the task list shows "done 5 of last 7", and the task menu stops it. Daily Reset and Fresh Start leave them alone. Browser-tested, NOT tried on a phone
+- [x] S  Water reminders: off until switched on; spread out to reach the target, or every 1, 2 or 3 hours, between two times; stops at the target and on leave days, and today in Bad Day Mode. Set on the Water screen. Browser-tested, NOT tried on a phone
+- [ ] S  Reminders stop if the app is not opened for a while: habits and water are scheduled 3 days ahead, alarms and sleep reminders 7
+- [x] M  One place for Confirm, Snooze and Skip (tasks, water, sleep, own alarms): buttons on the phone notification and in Alerts, "Coming up". Only Confirm records anything. Snooze 5, 10, 15 or 30 minutes
+- [x] M  Own alarms (once or on chosen weekdays). A loud notification, NOT a ringing full-screen alarm yet; no choice of sound or vibration
+- [x] M  Water in ml: each drink recorded and removable, cup sizes, target from weight, exercise and a hot day or your own number. The hot day is ticked by hand (no weather yet)
+- [x] M  Sleep: going to bed and "I'm up", add or fix a night, rating, last 7 days, average, sleep owed, steadiness, goal, work and free wake times, wind-down and wake reminders, and "set alarm in the clock app" on Android. No monthly view yet
+- [ ] S  Check on the phone (stage 0, paused on 22 Dec 2026): do reminders arrive on time with the app closed, do the three buttons work, is the alarm sound loud enough, does the clock-app button fill in the time. Needs a new APK; none of the last changes are compiled for Android yet
 
 ## M2. Money, focus, privacy
 - [x] M  Money: add and delete expenses, daily and weekly limits (amber from 85%, never red), by-category totals, optional savings goal. Purchase Pause: 24-hour cooling-off, Need/Want/Impulse tag, budget check, skip / move to goal / buy (buy unlocks after the wait), "kept this month", reminder when the time is up (inbox on web, real notification on phones - not tried on a phone yet). Home Spent tile and Daily Reset show today's spend. Browser-tested
@@ -39,7 +47,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] L  Sync: works offline and sends changes when it can; the newest change to a record wins. Covers tasks, skip reasons, focus sessions, parked thoughts, expenses, Purchase Pauses, money settings, daily records, water, Bad Day Mode, leave days, weekly record and onboarding goals. App lock, notification settings, inbox and a running timer stay on the device. A different account on a phone with data has to confirm before anything is mixed. Tested: unit tests (memory and SQLite), migration and access rules on a local Postgres, two pretend phones in the browser, then signed in against the real Supabase project with the real build (first upload, second phone, edits, a delete and an offline spell, checked in the database). NOT yet tried on a phone
 - [x] S  Sync status in Settings and on the Account screen (synced, waiting, could not sync, paused), with "Sync now"
 - [ ] S  "I already have an account" on the first onboarding screen. Today a new phone has to get past onboarding before signing in, and any starter tasks made there are added to the account
-- [ ] S  Water from two phones on the same day: the later count replaces the earlier one, it does not add up
+- [x] S  Water from two phones on the same day adds up, because each drink is its own record
 - [ ] M  Account deletion and data export API routes in `apps/web`
 
 ## M4. Work module (optional, switchable in Settings)
@@ -55,8 +63,22 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 
 ## M6. Private beta
 - [ ] M  Android build with EAS free tier, share with friends
+- [ ] S  Before any Play Store release: Google only allows the USE_EXACT_ALARM permission for alarm and calendar apps, so remove it or be ready to justify it
 - [ ] S  Crash and feedback channel
 - [ ] S  Weekly "open the app" reminder so the free Supabase project does not pause
+
+## Ideas raised on 22 Dec 2026 (not started, to be chosen)
+Suggested order:
+1. Office in and out times: set office hours once, one tap to mark in and out, show late or early (goes with work days and leave in M4)
+2. Sleep: built (see M1), except the monthly view
+3. Weather on Home (a free weather service; needs a town or location)
+4. "Time to leave" reminders from travel times set once per place and mode (bus, bike, bicycle); walking kept separately
+
+Later, because each needs more than the app has today:
+- Live traffic, bus timings, automatic distance: map or transit service and location permission. Cheaper first step: open the phone's map app with the destination
+- Alarms: a real ringing alarm needs Android-only code. Cheaper first step: create the alarm in the phone's own clock app
+- Screen time: Android-only usage permission and native code; the phone's Digital Wellbeing already shows it
+- Documents, certificates, bills: file storage, encryption and backup need their own design
 
 ## Parked ideas
 Calendar sync, widgets, wear support, shared goals with a friend, paid plan.

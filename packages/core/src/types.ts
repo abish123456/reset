@@ -3,6 +3,9 @@ export type Id = string;
 
 export type TaskStatus = 'pending' | 'progress' | 'paused' | 'done';
 
+/** How often a task comes back. "weekly:1" is every Monday (0 is Sunday). */
+export type Repeat = 'daily' | 'weekdays' | `weekly:${number}`;
+
 export interface Task {
   id: Id;
   title: string;
@@ -29,6 +32,10 @@ export interface Task {
   createdAt: string; // ISO
   completedAt: string | null;
   updatedAt: string;
+  /** Set on a repeating task. Missing or null means it happens once. */
+  repeat?: Repeat | null;
+  /** Shared by every day's record of one repeating task. */
+  seriesId?: Id | null;
 }
 
 export interface Project {
@@ -94,6 +101,14 @@ export interface NotificationSettings {
   quietFrom: string; // HH:MM
   quietTo: string; // HH:MM
   holdDuringFocus: boolean;
+  /** Minutes a snoozed reminder waits. */
+  snoozeMin: 5 | 10 | 15 | 30;
+  /** Reminders to drink water, spaced through the day. */
+  water: boolean;
+  /** 0 spreads what is left over the time left. */
+  waterEveryHours: 0 | 1 | 2 | 3;
+  waterFrom: string; // HH:MM
+  waterTo: string; // HH:MM
 }
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
@@ -109,6 +124,11 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   quietFrom: '22:30',
   quietTo: '07:00',
   holdDuringFocus: true,
+  snoozeMin: 10,
+  water: false,
+  waterEveryHours: 0,
+  waterFrom: '09:00',
+  waterTo: '21:00',
 };
 
 /** One tap on "What got in the way?". Feeds the weekly review and Insights. */

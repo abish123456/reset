@@ -1,10 +1,36 @@
+import { ringsOn, type Alarm } from './alarms';
 import { addDays, localDay } from './dates';
 import { planLadder } from './escalation';
+import { dueOccurrences } from './repeat';
+import { bedtimeBefore, durationLabel, wakeTimeOn, type SleepSettings } from './sleep';
 import { DEFAULT_NOTIFICATION_SETTINGS, type Id, type NotificationSettings, type PurchasePause, type Task } from './types';
+import { GLASS_ML, volumeLabel, waterMinutes } from './water';
 
-export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly';
+export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly' | 'water' | 'bedtime' | 'wake' | 'alarm';
 /** Where tapping an inbox item should take you. */
-export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'none';
+export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'none';
+
+/** The three answers every reminder and alarm takes. */
+export type Answer = 'confirm' | 'snooze' | 'skip';
+
+/** What "confirm" is called for each kind, or null if it has nothing to answer. */
+export function confirmLabel(kind: NotifKind): string | null {
+  if (kind === 'water') return 'I drank it';
+  if (kind === 'bedtime') return 'Going to bed';
+  if (kind === 'wake') return "I'm up";
+  if (kind === 'reminder' || kind === 'follow-up' || kind === 'last-nudge' || kind === 'alarm') return 'Done';
+  return null;
+}
+
+/** Which part of the app a notification came from. */
+export function moduleLabel(kind: NotifKind): string {
+  if (kind === 'water') return 'Water';
+  if (kind === 'bedtime' || kind === 'wake') return 'Sleep';
+  if (kind === 'alarm') return 'My alarm';
+  if (kind === 'pause') return 'Money';
+  if (kind === 'ritual' || kind === 'weekly') return 'Review';
+  return 'Tasks';
+}
 
 /** One notification we have asked the phone to show at a given time. */
 export interface PlannedNotification {
@@ -15,6 +41,8 @@ export interface PlannedNotification {
   title: string;
   body: string;
   taskId: Id | null;
+  /** How long "Snooze" waits, when it differs from the usual setting. */
+  snoozeMin?: number;
 }
 
 export interface InboxItem {
@@ -77,7 +105,23 @@ export interface PlanContext {
   dayClosed: boolean;
   /** This week's Weekly Reset is done, so no Sunday nudge. */
   weekClosed?: boolean;
+  /** What has been drunk today, so water reminders can space themselves and stop at the target. */
+  water?: { drunkMl: number; targetMl: number; cupMl: number; lastDrinkAt: string | null };
+  /** The person's own alarms. */
+  alarms?: Alarm[];
+  sleep?: { settings: SleepSettings; inBed: boolean; lastWakeDay: string | null };
+  /** Reminders already answered, as `answeredId` values, so they are not sent again. */
+  answered?: string[];
 }
+
+/** One particular showing of a reminder: the same reminder moved to another time counts as new. */
+export const answeredId = (p: Pick<PlannedNotification, 'key' | 'at'>) => `${p.key}@${p.at}`;
+
+/** Alarms and sleep reminders are planned a week ahead: they must not depend on the app being opened. */
+export const ALARM_DAYS = 7;
+
+/** Habits and water are planned this many days ahead, so they still arrive if the app is not opened for a day. */
+export const DAYS_AHEAD = 3;
 
 /**
  * When a reminder planned for `at` should really arrive. Quiet hours and focus sessions
@@ -107,16 +151,44 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
   const { now, settings } = ctx;
   if (!settings.enabled) return [];
   const today = localDay(now);
-  const days = [today, addDays(today, 1)];
+  const days = Array.from({ length: DAYS_AHEAD }, (_, i) => addDays(today, i));
   const out: PlannedNotification[] = [];
+  // Tomorrow's habits do not exist yet. Add them as they will be, with the same ids.
+  let all = tasks;
+  for (const day of days.slice(1)) all = [...all, ...dueOccurrences(all, day)];
 
-  for (const day of days) {
+  for (const [i, day] of days.entries()) {
     if (ctx.leaveDays.includes(day)) continue;
+    // One-off tasks and the evening nudges are planned for today and tomorrow only.
+    const near = i < 2;
+
+    if (settings.water && !(i === 0 && ctx.badDay)) {
+      const seen = new Set<number>();
+      const end = atTime(day, settings.waterTo);
+      const w = ctx.water ?? { drunkMl: 0, targetMl: 8 * GLASS_ML, cupMl: GLASS_ML, lastDrinkAt: null };
+      const last = i === 0 && w.lastDrinkAt ? new Date(w.lastDrinkAt) : null;
+      const times = waterMinutes({
+        from: minutes(settings.waterFrom), to: minutes(settings.waterTo), everyHours: settings.waterEveryHours,
+        targetMl: w.targetMl, drunkMl: i === 0 ? w.drunkMl : 0, cupMl: w.cupMl,
+        lastDrinkMin: last ? last.getHours() * 60 + last.getMinutes() : null,
+      });
+      for (const m of times) {
+        const hhmm = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        const planned = atTime(day, hhmm);
+        if (planned.getTime() <= now.getTime()) continue;
+        const at = deliveryTime(planned, ctx);
+        // Water at midnight helps nobody: one held past the last time is dropped, not moved to the next day.
+        if (at.getTime() > end.getTime() || seen.has(at.getTime())) continue;
+        seen.add(at.getTime());
+        const body = i === 0 && ctx.water ? `${volumeLabel(w.drunkMl)} of ${volumeLabel(w.targetMl)} so far today.` : 'A few sips count.';
+        out.push({ key: `water:${day}:${hhmm}`, at: at.toISOString(), kind: 'water', taskId: null, title: 'Time for some water', body });
+      }
+    }
 
     if (settings.reminders) {
       const steps = planLadder(settings).filter((s) => s.notify);
-      for (const t of tasks) {
-        if (!isOpen(t) || !t.startTime || t.dueDate !== day) continue;
+      for (const t of all) {
+        if (!isOpen(t) || !t.startTime || t.dueDate !== day || (!near && !t.repeat)) continue;
         if (ctx.badDay && day === today && !t.essential) continue;
         const start = atTime(day, t.startTime);
         const seen = new Set<number>();
@@ -132,14 +204,14 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
       }
     }
 
-    if (settings.dailyReset && !(day === today && ctx.dayClosed)) {
+    if (near && settings.dailyReset && !(day === today && ctx.dayClosed)) {
       const at = deliveryTime(atTime(day, `${String(DAILY_RESET_HOUR).padStart(2, '0')}:00`), ctx);
       if (at.getTime() > now.getTime()) {
         out.push({ key: `ritual:${day}`, at: at.toISOString(), kind: 'ritual', taskId: null, title: 'Daily Reset is ready', body: 'About 2 minutes. Close the day when you are ready.' });
       }
     }
 
-    if (settings.weeklyReset && !ctx.weekClosed && new Date(day + 'T12:00:00').getDay() === 0) {
+    if (near && settings.weeklyReset && !ctx.weekClosed && new Date(day + 'T12:00:00').getDay() === 0) {
       const at = deliveryTime(atTime(day, '18:00'), ctx);
       if (at.getTime() > now.getTime()) {
         out.push({ key: `weekly:${day}`, at: at.toISOString(), kind: 'weekly', taskId: null, title: 'Weekly Reset is ready', body: 'See your week in short and pick one change. About 3 minutes.' });
@@ -147,10 +219,43 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
     }
   }
 
+  out.push(...alarmAndSleepPlan(ctx));
+
   for (const e of extras) {
     if (new Date(e.at).getTime() > now.getTime() && !out.some((o) => o.key === e.key)) out.push(e);
   }
-  return out.sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key)).slice(0, MAX_SCHEDULED);
+  const answered = new Set(ctx.answered ?? []);
+  return out.filter((p) => !answered.has(answeredId(p))).sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key)).slice(0, MAX_SCHEDULED);
+}
+
+/**
+ * Alarms the person set and their sleep times. These arrive at exactly the chosen moment:
+ * quiet hours, focus sessions, leave days and Bad Day Mode do not move or silence them.
+ */
+function alarmAndSleepPlan(ctx: PlanContext): PlannedNotification[] {
+  const { now, sleep } = ctx;
+  const today = localDay(now);
+  const out: PlannedNotification[] = [];
+  const add = (p: Omit<PlannedNotification, 'at' | 'taskId'>, at: Date) => {
+    if (at.getTime() > now.getTime()) out.push({ ...p, at: at.toISOString(), taskId: null });
+  };
+  for (let i = 0; i < ALARM_DAYS; i++) {
+    const day = addDays(today, i);
+    for (const a of ctx.alarms ?? []) {
+      if (ringsOn(a, day)) add({ key: `alarm:${a.id}:${day}`, kind: 'alarm', title: a.label.trim() || 'Alarm', body: `Set for ${a.time}.`, snoozeMin: a.snoozeMin }, atTime(day, a.time));
+    }
+    if (!sleep) continue;
+    const s = sleep.settings;
+    if (s.wakeReminder && sleep.lastWakeDay !== day) {
+      add({ key: `wake:${day}`, kind: 'wake', title: 'Good morning', body: 'Tap when you are up.' }, atTime(day, wakeTimeOn(day, s, ctx.leaveDays)));
+    }
+    // The reminder on this evening is for waking the next day.
+    if (s.bedReminder && !(i === 0 && sleep.inBed)) {
+      const bed = bedtimeBefore(addDays(day, 1), s, ctx.leaveDays);
+      add({ key: `bed:${day}`, kind: 'bedtime', title: 'Time to wind down', body: `Bed by ${clockLabel(bed.toISOString())} for ${durationLabel(s.goalMin)} of sleep.` }, new Date(bed.getTime() - s.windDownMin * 60_000));
+    }
+  }
+  return out;
 }
 
 /** One reminder per waiting Purchase Pause, for when its 24 hours are up (held back by quiet hours like the rest). */
@@ -166,6 +271,13 @@ export function pauseReminders(pauses: PurchasePause[], ctx: PlanContext): Plann
       title: 'Cooling off is over',
       body: `Still want ${p.title}? Decide when you are ready.`,
     }));
+}
+
+/** "Later" for any reminder. One that has not arrived yet moves on from its own time. */
+export function snoozeAgain(p: PlannedNotification, now: Date, min: number): PlannedNotification {
+  const at = new Date(Math.max(now.getTime(), Date.parse(p.at) || 0) + min * 60_000);
+  const base = p.key.startsWith('snooze:') ? p.key.slice(7).replace(/:\d+$/, '') : p.key;
+  return { ...p, key: `snooze:${base}:${at.getTime()}`, at: at.toISOString() };
 }
 
 /** A "remind me again in 10 minutes" for one task. */
@@ -192,16 +304,26 @@ export function overdueIds(tasks: Task[], ctx: Pick<PlanContext, 'now' | 'settin
 
 // ---------- inbox ----------
 
+/** The inbox line a notification belongs to. */
+export const inboxId = (p: Pick<PlannedNotification, 'key' | 'kind' | 'at'>) => (p.kind === 'water' ? `water:${localDay(new Date(p.at))}` : p.key);
+
 /** Planned notifications whose time has passed become inbox items. Returns what is still waiting. */
 export function flushDue(inbox: InboxItem[], plan: PlannedNotification[], now: Date): { inbox: InboxItem[]; waiting: PlannedNotification[]; changed: boolean } {
   const due = plan.filter((p) => new Date(p.at).getTime() <= now.getTime());
   const waiting = plan.filter((p) => new Date(p.at).getTime() > now.getTime());
   const fresh = due.filter((p) => !inbox.some((i) => i.id === p.key));
   if (fresh.length === 0) return { inbox, waiting, changed: false };
-  const items: InboxItem[] = fresh.map((p) => ({
-    id: p.key, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go: p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : 'today',
-  }));
-  return { inbox: [...inbox, ...items].sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_INBOX), waiting, changed: true };
+  let next = inbox;
+  let changed = false;
+  for (const p of [...fresh].sort((a, b) => a.at.localeCompare(b.at))) {
+    // Water keeps one line a day in the inbox, the latest, so it never buries everything else.
+    const id = inboxId(p);
+    if (p.kind === 'water' && next.some((i) => i.id === id && i.at >= p.at)) continue;
+    const go: NotifTarget = p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'alarm' ? 'none' : 'today';
+    next = [...next.filter((i) => i.id !== id), { id, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go }];
+    changed = true;
+  }
+  return { inbox: changed ? [...next].sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_INBOX) : inbox, waiting, changed };
 }
 
 /** One quiet summary per day, updated as more things are marked missed. */

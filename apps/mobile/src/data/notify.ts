@@ -1,37 +1,54 @@
-import type { PlannedNotification } from '@reset/core';
+import { answeredId, confirmLabel, type Answer, type NotifKind, type PlannedNotification } from '@reset/core';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 /** Phones: the system schedules the notifications, so they arrive even when the app is closed. */
 export type Permission = 'granted' | 'denied' | 'undetermined' | 'unsupported';
-export type NotifAction = 'done' | 'snooze' | 'skip' | 'open';
 export interface NotifResponse {
-  id: string; // notification id, to ignore a response we already handled
-  action: NotifAction;
-  taskId: string | null;
+  /** To ignore a response already handled. */
+  id: string;
+  /** One of the three buttons, or "open" for a tap on the notification itself. */
+  action: Answer | 'open';
+  /** The reminder that was answered. */
+  item: PlannedNotification;
 }
 
 export const canScheduleOnDevice = true;
 
-const CHANNEL = 'reminders';
-const CATEGORY = 'ladder';
-const ACTIONS: Record<string, NotifAction> = { done: 'done', snooze: 'snooze', skip: 'skip', [Notifications.DEFAULT_ACTION_IDENTIFIER]: 'open' };
+// A channel's importance and sound cannot be changed once it exists, so a different one needs a new name.
+const CHANNEL = 'reminders-popup';
+const ALARM_CHANNEL = 'alarms';
+const isAlarm = (kind: NotifKind) => kind === 'alarm' || kind === 'wake';
+
+/** The kinds that get Confirm, Snooze and Skip buttons. */
+const BUTTONS: NotifKind[] = ['reminder', 'follow-up', 'last-nudge', 'water', 'bedtime', 'wake', 'alarm'];
 
 let ready: Promise<void> | null = null;
-/** One-time setup: how to show a notification while the app is open, the Android channel and the action buttons. */
+/** One-time setup: how to show a notification while the app is open, the Android channels and the buttons. */
 function setup(): Promise<void> {
   ready ??= (async () => {
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+      handleNotification: async (n) => ({
+        shouldShowBanner: true, shouldShowList: true, shouldSetBadge: false,
+        shouldPlaySound: isAlarm((n.request.content.data as { kind?: NotifKind } | undefined)?.kind ?? 'test'),
+      }),
     });
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Reminders', importance: Notifications.AndroidImportance.DEFAULT });
+      await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Reminders', importance: Notifications.AndroidImportance.HIGH });
+      await Notifications.setNotificationChannelAsync(ALARM_CHANNEL, {
+        name: 'Alarms', importance: Notifications.AndroidImportance.MAX, sound: 'default', vibrationPattern: [0, 800, 400, 800, 400, 800],
+        // Uses the alarm volume, not the notification volume.
+        audioAttributes: { usage: Notifications.AndroidAudioUsage.ALARM, contentType: Notifications.AndroidAudioContentType.SONIFICATION },
+      });
+      await Notifications.deleteNotificationChannelAsync('reminders');
     }
-    await Notifications.setNotificationCategoryAsync(CATEGORY, [
-      { identifier: 'done', buttonTitle: 'Done', options: { opensAppToForeground: true } },
-      { identifier: 'snooze', buttonTitle: 'Snooze 10', options: { opensAppToForeground: true } },
-      { identifier: 'skip', buttonTitle: 'Skip', options: { opensAppToForeground: true } },
-    ]);
+    for (const kind of BUTTONS) {
+      await Notifications.setNotificationCategoryAsync(kind, [
+        { identifier: 'confirm', buttonTitle: confirmLabel(kind)!, options: { opensAppToForeground: true } },
+        { identifier: 'snooze', buttonTitle: 'Snooze', options: { opensAppToForeground: true } },
+        { identifier: 'skip', buttonTitle: 'Skip', options: { opensAppToForeground: true } },
+      ]);
+    }
   })();
   return ready;
 }
@@ -61,10 +78,13 @@ export async function applyPlan(plan: PlannedNotification[]): Promise<void> {
       content: {
         title: p.title,
         body: p.body,
-        data: { taskId: p.taskId, kind: p.kind },
-        categoryIdentifier: p.kind === 'follow-up' || p.kind === 'last-nudge' ? CATEGORY : undefined,
+        // Carried along so a button press knows exactly what it answers.
+        data: { ...p },
+        categoryIdentifier: BUTTONS.includes(p.kind) ? p.kind : undefined,
+        ...(isAlarm(p.kind) ? { sound: 'default' as const } : {}),
       },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.at), channelId: CHANNEL },
+      // Delivered like an alarm clock, so the phone's battery saver does not hold it back.
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.at), channelId: isAlarm(p.kind) ? ALARM_CHANNEL : CHANNEL, delivery: 'alarmClock' },
     });
   }
 }
@@ -81,15 +101,27 @@ export async function sendTest(): Promise<boolean> {
 }
 
 function toResponse(r: Notifications.NotificationResponse): NotifResponse {
-  const data = r.notification.request.content.data as { taskId?: string | null } | undefined;
-  return { id: `${r.notification.request.identifier}:${r.actionIdentifier}`, action: ACTIONS[r.actionIdentifier] ?? 'open', taskId: data?.taskId ?? null };
+  const data = (r.notification.request.content.data ?? {}) as Partial<PlannedNotification>;
+  const item: PlannedNotification = {
+    key: data.key ?? r.notification.request.identifier, at: data.at ?? new Date().toISOString(), kind: data.kind ?? 'test',
+    title: data.title ?? '', body: data.body ?? '', taskId: data.taskId ?? null, ...(data.snoozeMin ? { snoozeMin: data.snoozeMin } : {}),
+  };
+  const action = r.actionIdentifier === 'confirm' || r.actionIdentifier === 'snooze' || r.actionIdentifier === 'skip' ? r.actionIdentifier : 'open';
+  return { id: `${answeredId(item)}:${r.actionIdentifier}`, action, item };
 }
 
 /** Taps on a notification or one of its buttons, including the one that launched the app. */
 export function onResponse(handler: (r: NotifResponse) => void): () => void {
   void setup();
+  const handle = (r: Notifications.NotificationResponse) => {
+    handler(toResponse(r));
+    // A button press answers the reminder, so take it off the screen.
+    if (r.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) void Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
+    // Cleared once handled, so opening the app again later does not count the same drink twice.
+    Notifications.clearLastNotificationResponse();
+  };
   const last = Notifications.getLastNotificationResponse();
-  if (last) handler(toResponse(last));
-  const sub = Notifications.addNotificationResponseReceivedListener((r) => handler(toResponse(r)));
+  if (last) handle(last);
+  const sub = Notifications.addNotificationResponseReceivedListener(handle);
   return () => sub.remove();
 }

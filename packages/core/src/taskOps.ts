@@ -1,4 +1,5 @@
 import { addDays, localDay } from './dates';
+import { isLapsed } from './repeat';
 import type { SkipRecord, SkipReason, Task } from './types';
 
 export type TaskView = 'today' | 'tomorrow' | 'parked' | 'done';
@@ -13,7 +14,7 @@ export interface TaskLists {
 
 /** Sort the Tasks screen into its four lists. Nothing is ever dropped, only moved. */
 export function splitTasks(tasks: Task[], today: string): TaskLists {
-  const open = (t: Task) => t.status !== 'done' && !t.parked;
+  const open = (t: Task) => t.status !== 'done' && !t.parked && !isLapsed(t, today);
   return {
     today: tasks.filter((t) => open(t) && (t.dueDate === null || t.dueDate <= today)),
     tomorrow: tasks.filter((t) => open(t) && t.dueDate !== null && t.dueDate > today),

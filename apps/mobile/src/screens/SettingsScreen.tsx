@@ -35,7 +35,7 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, o
         <View style={s.row}>
           <View style={{ flex: 1 }}>
             <Text style={s.body}>Bad Day Mode</Text>
-            <Text style={s.small}>Essentials only, streaks protected</Text>
+            <Text style={s.small}>Essentials only. Nothing is lost</Text>
           </View>
           <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent }} accessibilityLabel="Bad Day Mode" />
         </View>

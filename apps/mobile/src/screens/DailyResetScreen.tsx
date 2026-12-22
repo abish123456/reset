@@ -1,8 +1,8 @@
-import { LATER_DAYS, LEFTOVER_CHOICES, inr, leftovers, suggestPriorities, type LeftoverChoice } from '@reset/core';
+import { LATER_DAYS, LEFTOVER_CHOICES, durationLabel, inr, leftovers, sleptMin, suggestPriorities, volumeLabel, type LeftoverChoice } from '@reset/core';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Icon, Overline } from '../components/ui';
-import { WATER_GOAL, useStore } from '../data/store';
+import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
 const CHOICE_LABEL: Record<LeftoverChoice, string> = { tomorrow: 'Tomorrow', later: `In ${LATER_DAYS} days`, park: 'Park', drop: 'Drop' };
@@ -17,7 +17,10 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
   const [energy, setEnergy] = useState<Energy | null>(null);
   const [priorities, setPriorities] = useState<string[]>(['', '', '']);
   const [saving, setSaving] = useState(false);
-  const left = useMemo(() => leftovers(store.tasks, store.today), [store.tasks, store.today]);
+  const open = useMemo(() => leftovers(store.tasks, store.today), [store.tasks, store.today]);
+  // Habits need no decision: they come back by themselves.
+  const left = useMemo(() => open.filter((t) => !t.repeat), [open]);
+  const habits = open.length - left.length;
   const sc = store.scorecard;
 
   if (store.dayRecord) return <DayClosed onClose={onClose} />;
@@ -64,8 +67,14 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
             <View style={s.hr} />
             <View style={s.rowBetween}>
               <Text style={s.sub}>Water</Text>
-              <Text style={s.value}>{store.water} of {WATER_GOAL} glasses</Text>
+              <Text style={s.value}>{volumeLabel(store.waterMl)} of {volumeLabel(store.waterTarget.ml)}</Text>
             </View>
+            {store.nights[store.today] ? (
+              <View style={s.rowBetween}>
+                <Text style={s.sub}>Sleep last night</Text>
+                <Text style={s.value}>{durationLabel(sleptMin(store.nights[store.today]!))}</Text>
+              </View>
+            ) : null}
             <View style={s.rowBetween}>
               <Text style={s.sub}>Spent</Text>
               <Text style={s.value}>{inr(store.spentToday)} of {inr(store.money.dailyLimit)}</Text>
@@ -88,7 +97,8 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
                 {pick === 'drop' ? <Text style={s.hint}>Dropped tasks leave your lists.</Text> : null}
               </Card>
             );
-          }) : <Card><Text style={s.sub}>Nothing left open. Nicely done.</Text></Card>}
+          }) : <Card><Text style={s.sub}>{habits ? 'Nothing here needs a decision.' : 'Nothing left open. Nicely done.'}</Text></Card>}
+          {habits ? <Text style={s.hint}>{habits === 1 ? '1 repeating task is' : `${habits} repeating tasks are`} not listed: repeating tasks come back by themselves.</Text> : null}
           <Button label="Next · Set up tomorrow" onPress={next} />
         </>
       ) : (

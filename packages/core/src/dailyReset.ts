@@ -46,7 +46,7 @@ const norm = (s: string) => s.trim().toLowerCase();
 export function suggestPriorities(tasks: Task[], choices: Record<string, LeftoverChoice>, today: string): string[] {
   const tmr = addDays(today, 1);
   const pool = tasks.filter((t) => {
-    if (t.status === 'done' || t.parked) return false;
+    if (t.status === 'done' || t.parked || t.repeat) return false;
     if (t.dueDate === tmr) return true;
     return (t.dueDate === null || t.dueDate <= today) && (choices[t.id] ?? 'tomorrow') === 'tomorrow';
   });
@@ -87,6 +87,8 @@ export function planCloseDay(
 
   // 1. Leftovers go where the user said. Their Big 3 flag is cleared: tomorrow's Big 3 is chosen below.
   for (const t of leftovers(tasks, today)) {
+    if (t.repeat) continue; // a habit needs no decision: it comes back next time
+
     const choice = input.choices[t.id] ?? 'tomorrow';
     if (choice === 'drop') { drop.add(t.id); continue; }
     const cleared = { ...t, big: false };

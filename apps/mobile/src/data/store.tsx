@@ -5,8 +5,12 @@ import {
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
   backupFilename, backupJson, buildBackup, buildCsv, csvFilename, type AllData, type CsvKind,
   addDays, finishWeekly, planFreshStart, quietDays, shouldOfferFreshStart, weekSummary, weekStart, weeklyActive, weeklyDue,
-  addToGoal, hasGoal, applySkip, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
+  addToGoal, hasGoal, applySkip, dueOccurrences, ruleFor, setRepeat, type RepeatChoice, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
   type WeekSummary, type WeeklyChange, type WeeklyRecord,
+  answeredId, inboxId, snoozeAgain, type Answer,
+  drinkKey, drinksOn, totalMl, mergeWaterSettings, waterTarget, type Drink, type WaterSettings, type WaterTarget,
+  isNight, mergeSleepSettings, nightFromTimes, sleepKey, type SleepNight, type SleepSettings,
+  scheduleAlarm, type Alarm,
   type CloseDayInput, type DayRecord, type Expense, type ExpenseCategory, type MoneySettings, type PauseTag, type PayMethod, type PurchasePause, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
@@ -19,8 +23,6 @@ import * as deviceAuth from './deviceAuth';
 import { transportFor } from './syncTransport';
 import { saveTextFile } from './saveFile';
 
-export const WATER_GOAL = 8;
-
 interface NewTask {
   title: string;
   big?: boolean;
@@ -28,6 +30,10 @@ interface NewTask {
   estimateMin?: number | null;
   /** YYYY-MM-DD. Defaults to today. */
   dueDate?: string | null;
+  /** Come back every day, on weekdays or weekly. */
+  repeat?: RepeatChoice | null;
+  /** 24-hour HH:MM. A task with a time gets reminders. */
+  startTime?: string | null;
 }
 
 interface Store {
@@ -39,7 +45,31 @@ interface Store {
   top: ReturnType<typeof topReason>;
   today: string;
   badDay: boolean;
-  water: number;
+  /** Today's drinks, their total and the target. */
+  drinks: Drink[];
+  waterMl: number;
+  waterTarget: WaterTarget;
+  waterSettings: WaterSettings;
+  setWaterSettings(patch: Partial<WaterSettings>): Promise<void>;
+  sleepSettings: SleepSettings;
+  setSleepSettings(patch: Partial<SleepSettings>): Promise<void>;
+  /** When "Going to bed" was tapped, until "I'm up". */
+  inBedSince: string | null;
+  /** Recorded nights by the day of waking, the last two weeks. */
+  nights: Record<string, SleepNight>;
+  goToBed(): Promise<void>;
+  /** Saves the night that began with "Going to bed". False if there was none, or it was forgotten. */
+  wakeUp(): Promise<boolean>;
+  /** Add or fix a night by its two times. False if they do not make a night. */
+  saveNight(wakeDay: string, bed: string, wake: string): Promise<boolean>;
+  rateNight(wakeDay: string, rating: number): Promise<void>;
+  alarms: Alarm[];
+  saveAlarm(alarm: Omit<Alarm, 'date' | 'id'> & { id?: string }): Promise<void>;
+  removeAlarm(id: string): Promise<void>;
+  /** Reminders and alarms still to come, soonest first. */
+  upcoming: PlannedNotification[];
+  /** Confirm, snooze or skip a reminder: the one place every module's answers go through. */
+  answer(item: PlannedNotification, action: Answer, minutes?: number): Promise<void>;
   /** The task "What now" suggests, honouring "Show another". */
   whatNow: Task | null;
   missed: Task[];
@@ -54,6 +84,8 @@ interface Store {
   startTask(id: string): Promise<void>;
   /** Essential tasks stay on screen in Bad Day Mode. */
   toggleEssential(id: string): Promise<void>;
+  /** Start, change or stop (null) a task coming back. */
+  setRepeat(id: string, choice: RepeatChoice | null): Promise<void>;
   /** Put a task on today's timeline. "startTime" is 24-hour HH:MM. */
   scheduleTask(id: string, startTime: string, durationMin: number): Promise<void>;
   unscheduleTask(id: string): Promise<void>;
@@ -64,7 +96,9 @@ interface Store {
   skipTask(id: string, reason: SkipReason, choice: SkipChoice): Promise<void>;
   showAnother(): void;
   setBadDay(on: boolean): Promise<void>;
-  addWater(glasses?: number): Promise<void>;
+  /** Record one drink. Without an amount it is one of your usual cups. */
+  addWater(ml?: number): Promise<void>;
+  removeDrink(id: string): Promise<void>;
   /** The session in progress, if any. It keeps counting while the app is closed. */
   focusRun: FocusRun | null;
   focusSessions: FocusSession[];
@@ -96,8 +130,6 @@ interface Store {
   askPermission(): Promise<void>;
   /** Phones: a real notification in a few seconds. Browsers: an inbox entry. */
   sendTestNotification(): Promise<'sent' | 'inbox' | 'denied'>;
-  /** Remind me about this task again in 10 minutes. */
-  snoozeTask(id: string): Promise<void>;
   expenses: Expense[];
   spentToday: number;
   spentWeek: number;
@@ -190,7 +222,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [skips, setSkips] = useState<SkipRecord[]>([]);
   const [badDay, setBadDayState] = useState(false);
-  const [water, setWater] = useState(0);
+  const [drinks, setDrinks] = useState<Drink[]>([]);
+  const [waterSettings, setWaterState] = useState<WaterSettings>(() => mergeWaterSettings(null));
+  const [sleepSettings, setSleepState] = useState<SleepSettings>(() => mergeSleepSettings(null));
+  const [inBedSince, setInBedSince] = useState<string | null>(null);
+  const [nights, setNights] = useState<Record<string, SleepNight>>({});
+  const [alarms, setAlarms] = useState<Alarm[]>([]);
+  const [upcoming, setUpcoming] = useState<PlannedNotification[]>([]);
+  const [answered, setAnswered] = useState<string[]>([]);
+  const answeredRef = useRef<string[]>([]);
+  const snoozesRef = useRef<PlannedNotification[]>([]);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [dayRecord, setDayRecord] = useState<DayRecord | null>(null);
   const [focusRun, setFocusRun] = useState<FocusRun | null>(null);
@@ -227,11 +268,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const loadData = useCallback(async (r: Repo) => {
     for (;;) {
       const before = changes.current;
-      const savedTasks = await r.listTasks();
+      let savedTasks = await r.listTasks();
+      // Today's habits. Every device works these out for itself, so they are saved without syncing.
+      const habits = dueOccurrences(savedTasks, today);
+      if (habits.length) {
+        for (const t of habits) await syncer.current!.local.saveTask(t);
+        savedTasks = [...savedTasks, ...habits];
+      }
       const savedProfile = await r.getSetting<OnboardingProfile>('profile.onboarding');
       const savedSkips = await r.listSkips();
       const savedBadDay = (await r.getSetting<boolean>(`badDay:${today}`)) ?? false;
-      const savedWater = (await r.getSetting<number>(`water:${today}`)) ?? 0;
+      const all = await r.listSettings();
+      const savedNights: Record<string, SleepNight> = {};
+      for (let i = 0; i < 14; i++) {
+        const day = addDays(today, -i);
+        const night = all[sleepKey(day)] as SleepNight | undefined;
+        if (night?.bedAt && night.wakeAt) savedNights[day] = night;
+      }
       const savedDay = (await r.getSetting<DayRecord>(`reset:${today}`)) ?? null;
       const savedLeave = (await r.getSetting<string[]>('notif.leave')) ?? [];
       const savedFocus = await r.listFocusSessions();
@@ -246,7 +299,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setTasks(savedTasks);
       setSkips(savedSkips);
       setBadDayState(savedBadDay);
-      setWater(savedWater);
+      setDrinks(drinksOn(all, today));
+      setWaterState(mergeWaterSettings(all['water.settings'] as Partial<WaterSettings> | undefined));
+      setSleepState(mergeSleepSettings(all['sleep.settings'] as Partial<SleepSettings> | undefined));
+      setNights(savedNights);
+      setAlarms((all['alarms'] as Alarm[] | undefined) ?? []);
       setDayRecord(savedDay);
       setLeaveDays(savedLeave);
       setFocusSessions(savedFocus);
@@ -270,7 +327,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setNotifSettingsState(mergeSettings(await r.getSetting<Partial<NotificationSettings>>('notif.settings')));
         inboxRef.current = (await r.getSetting<InboxItem[]>('notif.inbox')) ?? [];
         setInbox(inboxRef.current);
-        setSnoozes((await r.getSetting<PlannedNotification[]>('notif.snoozes')) ?? []);
+        snoozesRef.current = (await r.getSetting<PlannedNotification[]>('notif.snoozes')) ?? [];
+        setSnoozes(snoozesRef.current);
+        answeredRef.current = (await r.getSetting<string[]>('notif.answered')) ?? [];
+        setAnswered(answeredRef.current);
+        setInBedSince((await r.getSetting<string>('sleep.inBed')) ?? null);
         setPermission(await notify.getPermission());
         setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
         const savedLock = mergeLockSettings(await r.getSetting<Partial<LockSettings>>('lock.settings'));
@@ -417,16 +478,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const deliverable = permission === 'granted' || permission === 'unsupported';
       const focusUntil = focusRun ? new Date(now.getTime() + leftSec(focusRun, now) * 1000) : null;
       const open = new Set(tasks.filter((t) => t.status !== 'done' && !t.parked).map((t) => t.id));
-      const extras = snoozes.filter((s) => s.taskId && open.has(s.taskId));
-      const planCtx = { now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord, weekClosed: weekly?.weekStart === weekStart(today) };
-      const plan = deliverable ? planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]) : [];
-      await notify.applyPlan(plan);
-      await r.setSetting('notif.plan', plan);
+      const drunk = totalMl(drinks);
+      const target = waterTarget(waterSettings, today).ml;
+      // A snoozed reminder is dropped once it no longer matters.
+      const extras = snoozes.filter((s) => (s.taskId ? open.has(s.taskId) : s.kind !== 'water' || drunk < target));
+      const planCtx = {
+        now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord, weekClosed: weekly?.weekStart === weekStart(today),
+        water: { drunkMl: drunk, targetMl: target, cupMl: waterSettings.cupMl, lastDrinkAt: drinks.filter((d) => d.id !== 'earlier').at(-1)?.at ?? null },
+        alarms,
+        sleep: { settings: sleepSettings, inBed: !!inBedSince, lastWakeDay: nights[today] ? today : null },
+        answered,
+      };
+      const plan = planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]);
+      setUpcoming(plan);
+      const scheduled = deliverable ? plan : [];
+      await notify.applyPlan(scheduled);
+      await r.setSetting('notif.plan', scheduled);
     };
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, answered, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -436,8 +508,104 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const t = find(id);
       if (t) await persist(fn(t, new Date()));
     };
+    const addWater = async (ml?: number) => {
+      const amount = Math.round(ml ?? waterSettings.cupMl);
+      if (!(amount > 0)) return;
+      // Its own record, so quick taps and other phones never overwrite each other.
+      const drink = { id: Crypto.randomUUID(), at: new Date().toISOString(), ml: Math.min(amount, 2000) };
+      await repo.current!.setSetting(drinkKey(today, drink.id), { at: drink.at, ml: drink.ml });
+      setDrinks((ds) => [...ds, drink]);
+    };
+    const goToBed = async () => {
+      const at = new Date().toISOString();
+      await repo.current!.setSetting('sleep.inBed', at);
+      setInBedSince(at);
+    };
+    const keepNight = async (wakeDay: string, night: SleepNight) => {
+      await repo.current!.setSetting(sleepKey(wakeDay), night);
+      setNights((n) => ({ ...n, [wakeDay]: night }));
+    };
+    const wakeUp = async () => {
+      const bedAt = (await repo.current!.getSetting<string>('sleep.inBed')) ?? null;
+      const now = new Date();
+      await repo.current!.setSetting('sleep.inBed', null);
+      setInBedSince(null);
+      if (!bedAt || !isNight(new Date(bedAt), now)) return false;
+      await keepNight(localDay(now), { bedAt, wakeAt: now.toISOString() });
+      return true;
+    };
+    const saveSnoozes = async (next: PlannedNotification[]) => {
+      snoozesRef.current = next;
+      setSnoozes(next);
+      await repo.current!.setSetting('notif.snoozes', next);
+    };
+    const answer = async (item: PlannedNotification, action: Answer, minutes?: number) => {
+      const r = repo.current!;
+      const now = new Date();
+      // Answered once: it is not sent again.
+      answeredRef.current = [...answeredRef.current.filter((x) => x !== answeredId(item)), answeredId(item)].slice(-200);
+      setAnswered(answeredRef.current);
+      await r.setSetting('notif.answered', answeredRef.current);
+      const others = snoozesRef.current.filter((s) => s.key !== item.key && Date.parse(s.at) > now.getTime());
+      await saveSnoozes(action === 'snooze' ? [...others, snoozeAgain(item, now, minutes ?? item.snoozeMin ?? notifSettings.snoozeMin)] : others);
+      if (inboxRef.current.some((i) => i.id === inboxId(item) && i.unread)) {
+        inboxRef.current = markRead(inboxRef.current, inboxId(item));
+        setInbox(inboxRef.current);
+        await r.setSetting('notif.inbox', inboxRef.current);
+      }
+      // Only "confirm" records anything.
+      if (action !== 'confirm') return;
+      if (item.kind === 'water') await addWater();
+      else if (item.kind === 'bedtime') await goToBed();
+      else if (item.kind === 'wake') await wakeUp();
+      else if (item.taskId) {
+        const t = find(item.taskId);
+        if (t && t.status !== 'done') await persist(complete(t, now));
+      }
+    };
     return {
       syncStatus, syncNow,
+      drinks, waterMl: totalMl(drinks), waterTarget: waterTarget(waterSettings, today), waterSettings,
+      sleepSettings, inBedSince, nights, alarms, upcoming, answer, addWater, goToBed, wakeUp,
+      async removeDrink(id) {
+        // The old glass count is cleared as a whole; a drink is kept with nothing in it, so other phones hear of it.
+        if (id === 'earlier') await repo.current!.setSetting(`water:${today}`, 0);
+        else await repo.current!.setSetting(drinkKey(today, id), { at: new Date().toISOString(), ml: 0 });
+        setDrinks((ds) => ds.filter((d) => d.id !== id));
+      },
+      async setWaterSettings(patch) {
+        const next = { ...waterSettings, ...patch };
+        setWaterState(next);
+        await repo.current!.setSetting('water.settings', next);
+      },
+      async setSleepSettings(patch) {
+        const next = { ...sleepSettings, ...patch };
+        setSleepState(next);
+        await repo.current!.setSetting('sleep.settings', next);
+        if ((patch.bedReminder || patch.wakeReminder) && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
+      async saveNight(wakeDay, bed, wake) {
+        const n = nightFromTimes(wakeDay, bed, wake);
+        if (!isNight(n.bedAt, n.wakeAt) || n.wakeAt.getTime() > Date.now()) return false;
+        await keepNight(wakeDay, { bedAt: n.bedAt.toISOString(), wakeAt: n.wakeAt.toISOString(), rating: nights[wakeDay]?.rating ?? null });
+        return true;
+      },
+      async rateNight(wakeDay, rating) {
+        const night = nights[wakeDay];
+        if (night) await keepNight(wakeDay, { ...night, rating });
+      },
+      async saveAlarm(input) {
+        const alarm = scheduleAlarm({ ...input, id: input.id ?? Crypto.randomUUID() }, new Date());
+        const next = [...alarms.filter((a) => a.id !== alarm.id), alarm].sort((a, b) => a.time.localeCompare(b.time));
+        setAlarms(next);
+        await repo.current!.setSetting('alarms', next);
+        if (alarm.on && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
+      async removeAlarm(id) {
+        const next = alarms.filter((a) => a.id !== id);
+        setAlarms(next);
+        await repo.current!.setSetting('alarms', next);
+      },
       async addPhoneDataToAccount() {
         const user = userRef.current;
         if (!user) return;
@@ -445,23 +613,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSyncStatus({ state: 'syncing' });
         await syncNow();
       },
-      ready, error, tasks, skips, today, badDay, water, whatNow, focusRun, focusSessions, thoughts,
+      ready, error, tasks, skips, today, badDay, whatNow, focusRun, focusSessions, thoughts,
       focusToday: focusMinutesOn(focusSessions, today),
       lists: splitTasks(tasks, today),
       top: topReason(skips),
       missed: missedToday(tasks),
       scorecard: scorecard(tasks, skips, today),
       dayRecord,
-      async addTask({ title, big = false, essential = false, estimateMin = null, dueDate }) {
+      async addTask({ title, big = false, essential = false, estimateMin = null, dueDate, repeat = null, startTime = null }) {
         const t = title.trim();
         if (!t) return;
         const now = new Date().toISOString();
+        const due = dueDate === undefined ? today : dueDate;
+        const first = repeat ? (due ?? today) : due;
         await persist({
           id: Crypto.randomUUID(), title: t, projectId: null, status: 'pending', big, essential, estimateMin,
-          minimumVersion: null, dueDate: dueDate === undefined ? today : dueDate, workedSec: 0, missed: false, doneMinimum: false, startTime: null, parked: false,
+          minimumVersion: null, dueDate: first, workedSec: 0, missed: false, doneMinimum: false, startTime, parked: false,
           createdAt: now, completedAt: null, updatedAt: now,
+          ...(repeat && first ? { repeat: ruleFor(repeat, first), seriesId: Crypto.randomUUID() } : {}),
         });
+        if (startTime && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
+      setRepeat: (id, choice) => apply(id, (t, now) => setRepeat(t, choice, { today, now, newSeriesId: Crypto.randomUUID() })),
       toggleDone: (id) => apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now))),
       startTask: (id) => apply(id, (t, now) => ({ ...t, status: 'progress', updatedAt: now.toISOString() })),
       async scheduleTask(id, startTime, durationMin) {
@@ -559,7 +732,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const next = { ...notifSettings, ...patch };
         await repo.current!.setSetting('notif.settings', next);
         setNotifSettingsState(next);
-        if (patch.enabled && permission === 'undetermined') setPermission(await notify.requestPermission());
+        if ((patch.enabled || patch.water) && permission === 'undetermined') setPermission(await notify.requestPermission());
       },
       async setLeaveDay(day, on) {
         const next = on ? [...new Set([...leaveDays, day])].sort() : leaveDays.filter((d) => d !== day);
@@ -594,13 +767,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setInbox(next);
         await repo.current!.setSetting('notif.inbox', next);
         return sent ? 'sent' : 'inbox';
-      },
-      async snoozeTask(id) {
-        const t = find(id);
-        if (!t) return;
-        const next = [...snoozes.filter((s) => new Date(s.at).getTime() > Date.now()), snoozeNotification(t, new Date())];
-        await repo.current!.setSetting('notif.snoozes', next);
-        setSnoozes(next);
       },
       expenses, money, pauses, weekly, freshStartDays,
       weeklyIsDue: weeklyDue(new Date(), weekly),
@@ -779,13 +945,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setPauses((ps) => ps.map((x) => (x.id === id ? next : x)));
         return true;
       },
-      async addWater(glasses = 1) {
-        const next = Math.min(WATER_GOAL, water + Math.max(1, glasses));
-        await repo.current!.setSetting(`water:${today}`, next);
-        setWater(next);
-      },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
+  }, [ready, error, tasks, skips, today, badDay, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

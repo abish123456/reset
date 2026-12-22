@@ -1,4 +1,4 @@
-import { daysBetween, parseQuickAdd, type Task, type TaskView } from '@reset/core';
+import { daysBetween, habitRecord, parseQuickAdd, repeatLabel, type Task, type TaskView } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Chip, Icon, Overline } from '../components/ui';
@@ -27,6 +27,7 @@ function meta(t: Task, today: string): string {
   }
   if (t.missed && t.status !== 'done') parts.push('Missed today');
   if (t.estimateMin) parts.push(`${t.estimateMin} min`);
+  if (t.startTime && t.repeat) parts.push(t.startTime);
   return parts.join(' · ');
 }
 
@@ -40,10 +41,15 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
   const lists = narrow ? { ...store.lists, today: store.lists.today.filter((t) => t.essential) } : store.lists;
   const list = lists[view];
 
+  const habitLine = (t: Task) => {
+    const r = habitRecord(store.tasks, t, store.today, store.leaveDays);
+    return `${repeatLabel(t.repeat!)}${r.due ? ` · done ${r.done} of last ${r.due}` : ''}`;
+  };
+
   const add = async () => {
     const p = parseQuickAdd(text, 'task', store.today);
     if (!p.title) return;
-    await store.addTask({ title: p.title, estimateMin: p.estimateMin, dueDate: p.dueDate ?? store.today });
+    await store.addTask({ title: p.title, estimateMin: p.estimateMin, dueDate: p.dueDate ?? store.today, repeat: p.repeat });
     setText('');
     setView('today');
     if (store.badDay) setShowAll(true); // a task you just added should not vanish from the list
@@ -97,6 +103,7 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[s.rowText, t.status === 'done' && s.done]}>{t.title}</Text>
                 {meta(t, store.today) ? <Text style={s.small}>{meta(t, store.today)}</Text> : null}
+                {t.repeat ? <Text style={s.small}>{habitLine(t)}</Text> : null}
                 {t.doneMinimum ? <Chip tone="ok" label="Smallest version counted" /> : null}
                 {t.essential && t.status !== 'done' ? <Chip label="Essential" /> : null}
               </View>

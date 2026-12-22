@@ -1,3 +1,4 @@
+import { isLapsed } from './repeat';
 import { localDay } from './dates';
 import type { Task } from './types';
 
@@ -11,7 +12,7 @@ const open = (t: Task) => t.status !== 'done' && !t.parked;
 
 const onToday = (t: Task, today: string) => {
   if (t.status === 'done') return t.completedAt !== null && localDay(new Date(t.completedAt)) === today;
-  return t.dueDate === null || t.dueDate <= today;
+  return (t.dueDate === null || t.dueDate <= today) && !isLapsed(t, today);
 };
 
 /**
@@ -37,7 +38,7 @@ export function essentials(tasks: Task[], today: string): Task[] {
  */
 export function pickWhatNow(tasks: Task[], opts: WhatNowOptions): Task | null {
   // Tasks planned for a later day wait for it, so "move to tomorrow" really takes them off today's card.
-  const pool = tasks.filter((t) => open(t) && (t.dueDate === null || t.dueDate <= opts.today) && (!opts.badDay || t.essential));
+  const pool = tasks.filter((t) => open(t) && !isLapsed(t, opts.today) && (t.dueDate === null || t.dueDate <= opts.today) && (!opts.badDay || t.essential));
   if (pool.length === 0) return null;
   const score = (t: Task): number => {
     let s = 0;

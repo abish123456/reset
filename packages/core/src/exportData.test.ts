@@ -43,7 +43,7 @@ describe('csv exports', () => {
   it('tasks: keeps every row, converts worked seconds to minutes, escapes titles', () => {
     const csv = buildCsv('tasks', { ...empty, tasks: [task({ id: 'a', title: 'Pay rent, then call', workedSec: 5400, big: true, dueDate: '2026-12-22' })] });
     const [head, row] = csv.trim().split('\r\n');
-    expect(head?.split(',')).toHaveLength(13);
+    expect(head?.split(',')).toHaveLength(14);
     expect(row).toContain('"Pay rent, then call"');
     expect(row).toContain(',90,yes,');
   });

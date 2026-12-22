@@ -1,7 +1,7 @@
-import { FOCUS_GOAL_MIN, bigThree, daysBetween, essentials, focusLabel, greeting, inr, longDate, type Task } from '@reset/core';
+import { FOCUS_GOAL_MIN, addDays, bedtimeBefore, bigThree, clockLabel, daysBetween, durationLabel, essentials, focusLabel, greeting, inr, longDate, sleptMin, volumeLabel, type Task } from '@reset/core';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
-import { WATER_GOAL, useStore } from '../data/store';
+import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
 function dueText(t: Task, today: string): string {
@@ -14,12 +14,18 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onHealth }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onHealth: (place: 'water' | 'sleep') => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
   const doneBig = big.filter((t) => t.status === 'done').length;
   const hero = store.whatNow;
+  const night = store.nights[store.today];
+  const tonight = bedtimeBefore(addDays(store.today, 1), store.sleepSettings, store.leaveDays);
+  // From early evening until the small hours the next thing is going to bed; after that it is getting up.
+  const sleepAction = store.inBedSince ? { label: "I'm up", run: async () => { if (!(await store.wakeUp())) onHealth('sleep'); } }
+    : now.getHours() >= 20 || now.getHours() < 4 ? { label: 'Going to bed', run: store.goToBed }
+    : null;
 
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
@@ -142,12 +148,32 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
+      <Card style={{ paddingVertical: space.sm, gap: 0 }}>
+        <View style={s.row}>
+          <Pressable style={s.health} onPress={() => onHealth('water')} accessibilityRole="button" accessibilityLabel={`Water ${volumeLabel(store.waterMl)} of ${volumeLabel(store.waterTarget.ml)}. Open Water`}>
+            <Icon name="droplet" size={20} />
+            <View>
+              <Text style={s.rowText}>Water</Text>
+              <Text style={s.small}>{volumeLabel(store.waterMl)} of {volumeLabel(store.waterTarget.ml)}</Text>
+            </View>
+          </Pressable>
+          <Button kind="soft" label={`+ ${volumeLabel(store.waterSettings.cupMl)}`} onPress={() => store.addWater()} />
+        </View>
+        <View style={s.row}>
+          <Pressable style={s.health} onPress={() => onHealth('sleep')} accessibilityRole="button" accessibilityLabel="Open Sleep">
+            <Icon name="moon" size={20} />
+            <View>
+              <Text style={s.rowText}>Sleep</Text>
+              <Text style={s.small}>
+                {store.inBedSince ? `In bed since ${clockLabel(store.inBedSince)}` : sleepAction || !night ? `Bed by ${clockLabel(tonight.toISOString())}` : `${durationLabel(sleptMin(night))} last night`}
+              </Text>
+            </View>
+          </Pressable>
+          {sleepAction ? <Button kind="soft" label={sleepAction.label} onPress={sleepAction.run} /> : null}
+        </View>
+      </Card>
+
       <View style={s.tiles}>
-        <Pressable style={s.tile} onPress={() => store.addWater()} accessibilityRole="button" accessibilityLabel={`Water ${store.water} of ${WATER_GOAL}. Tap to add a glass`}>
-          <Text style={s.small}>Water</Text>
-          <Text style={s.tileValue}>{store.water} / {WATER_GOAL}</Text>
-          <Text style={s.small}>tap to add</Text>
-        </Pressable>
         <Pressable style={s.tile} onPress={onFocus} accessibilityRole="button" accessibilityLabel={`Focus ${focusLabel(store.focusToday)} of ${focusLabel(FOCUS_GOAL_MIN)}. Open Focus`}>
           <Text style={s.small}>Focus</Text><Text style={s.tileValue}>{focusLabel(store.focusToday)}</Text><Text style={s.small}>of {focusLabel(FOCUS_GOAL_MIN)}</Text>
         </Pressable>
@@ -157,7 +183,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
       <Card style={s.rowBetween}>
         <View style={{ flex: 1 }}>
           <Text style={s.rowText}>Bad Day Mode</Text>
-          <Text style={s.small}>Essentials only, streaks protected</Text>
+          <Text style={s.small}>Essentials only. Nothing is lost</Text>
         </View>
         <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent }} accessibilityLabel="Bad Day Mode" />
       </Card>
@@ -185,6 +211,7 @@ const s = StyleSheet.create({
   warnTitle: { fontWeight: '600', color: '#7A5410' },
   warnSub: { color: '#7A5410', fontSize: font.small },
   tiles: { flexDirection: 'row', gap: space.sm },
+  health: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
   tile: { flex: 1, backgroundColor: color.surface, borderRadius: radius.lg, padding: space.md, gap: 2, borderWidth: 1, borderColor: color.border },
   bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: color.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },

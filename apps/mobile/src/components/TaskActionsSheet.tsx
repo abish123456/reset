@@ -1,6 +1,8 @@
+import { choiceOf } from '@reset/core';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
+import { RepeatPicker } from './RepeatPicker';
 import { Icon, Overline, type IconName } from './ui';
 
 /** The "..." menu for one task. Every action is reversible: nothing here deletes. */
@@ -26,6 +28,7 @@ export function TaskActionsSheet({ taskId, onClose, onWhy }: { taskId: string | 
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close" />
       <View style={s.sheet}>
         <Overline>{task.title}</Overline>
+        <RepeatPicker value={choiceOf(task.repeat)} onChange={(v) => void store.setRepeat(task.id, v)} />
         {rows.map((r) => (
           <Pressable key={r.label} onPress={r.run} style={s.row} accessibilityRole="button" accessibilityLabel={r.label}>
             <Icon name={r.icon} size={20} />

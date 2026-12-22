@@ -75,4 +75,28 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, alignSelf: 'flex-start' },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   title: { fontSize: font.title, fontWeight: '700', color: color.text, letterSpacing: -0.3 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  pill: { minHeight: 40, minWidth: 48, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: color.muted },
+  pillOn: { backgroundColor: color.accent },
+  pillText: { fontSize: 14, fontWeight: '600', color: color.text },
+  back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginLeft: -8 },
 });
+
+/** A row of choices where one is picked. */
+export function Pills<T extends string | number>({ options, value, onChange, label }: { options: Array<{ value: T; label: string }>; value: T | null; onChange: (v: T) => void; label: string }) {
+  return (
+    <View style={s.pills} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => (
+        <Pressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="radio" accessibilityState={{ selected: value === o.value }} accessibilityLabel={`${label}: ${o.label}`} style={[s.pill, value === o.value && s.pillOn]}>
+          <Text style={[s.pillText, value === o.value && { color: '#fff' }]}>{o.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export function BackButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Back" style={s.back} hitSlop={8}><Icon name="chevron-left" size={22} /></Pressable>
+  );
+}

@@ -60,9 +60,15 @@ export function weekSummary(input: {
   const topReason = [...byReason.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 
   const byTask = new Map<string, number>();
-  for (const r of inWeek) if (r.taskId) byTask.set(r.taskId, (byTask.get(r.taskId) ?? 0) + 1);
+  // A habit has one record per day, so its skips are counted by series.
+  const seriesOf = new Map(input.tasks.map((t) => [t.id, t.seriesId ?? t.id]));
+  for (const r of inWeek) {
+    if (!r.taskId) continue;
+    const key = seriesOf.get(r.taskId) ?? r.taskId;
+    byTask.set(key, (byTask.get(key) ?? 0) + 1);
+  }
   const topTask = [...byTask.entries()].sort((a, b) => b[1] - a[1])[0];
-  const task = topTask ? input.tasks.find((t) => t.id === topTask[0]) : undefined;
+  const task = topTask ? input.tasks.find((t) => (t.seriesId ?? t.id) === topTask[0]) : undefined;
 
   const recs = input.records.filter((r) => r.day >= start && r.day <= end);
   const energies = recs.map((r) => r.energy).filter((e): e is NonNullable<DayRecord['energy']> => e !== null);
@@ -166,7 +172,9 @@ export const shouldOfferFreshStart = (days: number): boolean => days >= FRESH_ST
 
 /** Open tasks move to Parked, with any "missed" marks and time slots cleared. Nothing is deleted. */
 export function planFreshStart(tasks: Task[], now: Date): { save: Task[]; parked: number } {
-  const open = tasks.filter((t) => t.status !== 'done' && !t.parked);
-  const save = tasks.filter((t) => t.status !== 'done' && (!t.parked || t.missed)).map((t) => (t.parked ? { ...t, missed: false } : park(t, now)));
+  // Habits start fresh every day anyway, so they are not parked.
+  const once = tasks.filter((t) => !t.repeat);
+  const open = once.filter((t) => t.status !== 'done' && !t.parked);
+  const save = once.filter((t) => t.status !== 'done' && (!t.parked || t.missed)).map((t) => (t.parked ? { ...t, missed: false } : park(t, now)));
   return { save, parked: open.length };
 }

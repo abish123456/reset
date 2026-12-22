@@ -32,14 +32,16 @@ export interface SyncUser {
   email: string;
 }
 
-const SHARED_SETTINGS = new Set(['money.settings', 'weekly.latest', 'profile.onboarding', 'notif.leave']);
-const DAILY_SETTING = /^(reset|water|badDay):\d{4}-\d{2}-\d{2}$/;
+const SHARED_SETTINGS = new Set(['money.settings', 'weekly.latest', 'profile.onboarding', 'notif.leave', 'water.settings', 'sleep.settings', 'alarms']);
+const DAILY_SETTING = /^(reset|water|badDay|sleep):\d{4}-\d{2}-\d{2}$/;
+/** One record per drink, so two phones never overwrite each other. */
+const DRINK_SETTING = /^drink:\d{4}-\d{2}-\d{2}:[\w-]+$/;
 
 /**
  * Settings that belong to the person travel with the account. Settings that belong to this phone
  * (app lock, notification choices and inbox, a running timer) stay on it.
  */
-export const isSyncedSetting = (key: string): boolean => SHARED_SETTINGS.has(key) || DAILY_SETTING.test(key);
+export const isSyncedSetting = (key: string): boolean => SHARED_SETTINGS.has(key) || DAILY_SETTING.test(key) || DRINK_SETTING.test(key);
 
 const STATE_KEY = 'sync.state';
 const PUSH_BATCH = 200;

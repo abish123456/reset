@@ -1,6 +1,7 @@
-import { addDays, type NotificationSettings } from '@reset/core';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { Button, Card, Icon, Overline, ScreenTitle, type IconName } from '../components/ui';
+import { SNOOZE_CHOICES, addDays, type NotificationSettings } from '@reset/core';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Button, Card, Icon, Pills, ScreenTitle, type IconName } from '../components/ui';
+import { TimeStepper } from '../components/TimeStepper';
 import { canScheduleOnDevice } from '../data/notify';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
@@ -15,25 +16,6 @@ function Row({ icon, title, sub, value, onChange, disabled }: { icon: IconName; 
         {sub ? <Text style={st.small}>{sub}</Text> : null}
       </View>
       <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: color.accent }} accessibilityLabel={title} />
-    </View>
-  );
-}
-
-const shift = (hhmm: string, delta: number) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  const total = (((h ?? 0) * 60 + (m ?? 0) + delta) % 1440 + 1440) % 1440;
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
-};
-
-function TimeStepper({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <View style={st.stepper} accessibilityLabel={`${label} ${value}`}>
-      <Text style={st.small}>{label}</Text>
-      <View style={st.stepRow}>
-        <Pressable onPress={() => onChange(shift(value, -30))} accessibilityRole="button" accessibilityLabel={`${label} 30 minutes earlier`} style={st.stepBtn}><Icon name="minus" size={16} /></Pressable>
-        <Text style={st.time}>{value}</Text>
-        <Pressable onPress={() => onChange(shift(value, 30))} accessibilityRole="button" accessibilityLabel={`${label} 30 minutes later`} style={st.stepBtn}><Icon name="plus" size={16} /></Pressable>
-      </View>
     </View>
   );
 }
@@ -84,6 +66,23 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
         <Row icon="moon" title="Daily Reset" sub="Evening at 21:00" value={s.dailyReset} onChange={(v) => set({ dailyReset: v })} disabled={off} />
         <Row icon="flag" title="Weekly Reset" sub="Sunday at 18:00" value={s.weeklyReset} onChange={(v) => set({ weeklyReset: v })} disabled={off} />
         <Row icon="shopping-bag" title="Purchase Pause" sub="When a 24-hour cooling-off is over" value={s.purchasePause} onChange={(v) => set({ purchasePause: v })} disabled={off} />
+      </Card>
+
+      {Platform.OS === 'android' ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={st.h3p}>Make alarms arrive on time</Text>
+          <Text style={st.small}>Some phones stop apps in the background to save battery. In your phone's settings, for RE:SET:</Text>
+          {['Turn on Autostart', 'Let it use battery in the background', 'Lock it in the recent apps screen'].map((t, i) => (
+            <Text key={t} style={st.body}>{i + 1}. {t}</Text>
+          ))}
+          <Button kind="soft" icon="external-link" label="Open RE:SET's phone settings" onPress={() => { void Linking.openSettings(); }} />
+        </Card>
+      ) : null}
+
+      <Card style={{ gap: space.sm }}>
+        <Text style={st.h3p}>Snooze waits</Text>
+        <Pills label="Snooze" value={s.snoozeMin} onChange={(v) => set({ snoozeMin: v })} options={SNOOZE_CHOICES.map((m) => ({ value: m, label: `${m} min` }))} />
+        <Text style={st.small}>Used by the Snooze button on a notification. Water and sleep reminders are set on their own screens, opened from Home.</Text>
       </Card>
 
       <Card style={{ gap: space.md, opacity: off || !s.reminders ? 0.5 : 1 }}>
@@ -157,9 +156,6 @@ const st = StyleSheet.create({
   segOn: { backgroundColor: color.accent },
   segText: { fontSize: font.body, fontWeight: '600', color: color.text },
   steppers: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.lg, paddingBottom: space.md },
-  stepper: { flex: 1, gap: 6 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: color.muted, borderRadius: radius.md, padding: 4 },
-  stepBtn: { width: 40, height: 40, borderRadius: radius.md - 4, backgroundColor: color.surface, alignItems: 'center', justifyContent: 'center' },
-  time: { fontSize: 18, fontWeight: '700', color: color.text, fontVariant: ['tabular-nums'] },
+  pad: { paddingHorizontal: space.lg, paddingVertical: space.sm },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });
