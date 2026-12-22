@@ -14,7 +14,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onNotifications }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onNotifications: () => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -100,6 +100,22 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
             </Pressable>
           ))}
           <Button kind="soft" label="Review in Daily Reset" onPress={onReset} />
+        </Card>
+      ) : null}
+
+      {store.weeklyIsDue ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.rowText}>Your week is ready to review</Text>
+          <Text style={s.small}>Weekly Reset takes about 3 minutes. See what worked and pick one change.</Text>
+          <Button label="Start Weekly Reset" onPress={onWeekly} />
+        </Card>
+      ) : null}
+
+      {store.weeklyPlan && (store.weeklyPlan.change || store.weeklyPlan.goals.length > 0) ? (
+        <Card style={{ gap: space.sm }}>
+          <Overline>This week</Overline>
+          {store.weeklyPlan.change && store.weeklyPlan.change.id !== 'keep' ? <Text style={s.rowText}>{store.weeklyPlan.change.label}</Text> : null}
+          {store.weeklyPlan.goals.length > 0 ? <Text style={s.small}>Focus: {store.weeklyPlan.goals.join(' · ')}</Text> : null}
         </Card>
       ) : null}
 

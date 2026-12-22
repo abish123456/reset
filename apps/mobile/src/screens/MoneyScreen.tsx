@@ -58,7 +58,7 @@ export function MoneyScreen({ onBack, onOpenPause }: { onBack: () => void; onOpe
           <Chip tone={week.tone} label={`${week.rawPct}% of ${inr(m.weeklyLimit)}`} />
         </View>
         <Bar pct={week.pct} tone={week.tone} />
-        <Text style={s.small}>Today {inr(store.spentToday)} of {inr(m.dailyLimit)}{day.tone === 'warn' ? ' · close to your daily limit' : ''}</Text>
+        <Text style={s.small}>Today {inr(store.spentToday)} of {inr(m.dailyLimit)}{day.rawPct >= 100 ? ' · over your daily limit' : day.tone === 'warn' ? ' · close to your daily limit' : ''}</Text>
       </Card>
 
       <Card style={{ padding: 0, gap: 0 }}>

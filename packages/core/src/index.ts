@@ -12,3 +12,4 @@ export * from './timeline';
 export * from './focus';
 export * from './notifications';
 export * from './money';
+export * from './weekly';

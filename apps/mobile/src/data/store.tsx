@@ -1,5 +1,7 @@
 import {
+  addDays, finishWeekly, planFreshStart, quietDays, shouldOfferFreshStart, weekSummary, weekStart, weeklyActive, weeklyDue,
   addToGoal, hasGoal, applySkip, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
+  type WeekSummary, type WeeklyChange, type WeeklyRecord,
   type CloseDayInput, type DayRecord, type Expense, type ExpenseCategory, type MoneySettings, type PauseTag, type PayMethod, type PurchasePause, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
@@ -105,6 +107,22 @@ interface Store {
   setPauseTag(id: string, tag: PauseTag): Promise<void>;
   /** "skip": keep the money. "save": move it to the savings goal. "buy": only after the cooling-off, and it becomes an expense. Returns false if it was not allowed. */
   decidePause(id: string, choice: 'skip' | 'save' | 'buy'): Promise<boolean>;
+  /** The last finished Weekly Reset. */
+  weekly: WeeklyRecord | null;
+  /** Sunday from 18:00, until this week's review is done. */
+  weeklyIsDue: boolean;
+  /** The change and goals picked last time, while they still apply. */
+  weeklyPlan: WeeklyRecord | null;
+  /** Monday to today, read fresh each time the review opens. */
+  loadWeekSummary(): Promise<WeekSummary>;
+  finishWeeklyReset(change: WeeklyChange | null, goals: string[]): Promise<void>;
+  /** Days away when the app was opened, if long enough to offer a fresh start. Null once handled. */
+  freshStartDays: number | null;
+  /** How many open tasks Fresh Start would park. */
+  freshStartCount: number;
+  /** Park every open task (nothing is deleted) and clear missed marks. Returns how many were parked. */
+  startFresh(): Promise<number>;
+  dismissFreshStart(): void;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -130,6 +148,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [thoughts, setThoughts] = useState<ParkedThought[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [pauses, setPauses] = useState<PurchasePause[]>([]);
+  const [weekly, setWeekly] = useState<WeeklyRecord | null>(null);
+  const [freshStartDays, setFreshStartDays] = useState<number | null>(null);
   const [money, setMoneyState] = useState<MoneySettings>(() => mergeMoneySettings(null));
   const [notifSettings, setNotifSettingsState] = useState<NotificationSettings>(() => mergeSettings(null));
   const [leaveDays, setLeaveDays] = useState<string[]>([]);
@@ -167,6 +187,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setExpenses(await r.listExpenses());
         setPauses(await r.listPauses());
         setMoneyState(mergeMoneySettings(await r.getSetting<Partial<MoneySettings>>('money.settings')));
+        setWeekly((await r.getSetting<WeeklyRecord>('weekly.latest')) ?? null);
+        // Fresh Start: read when the app was last opened before marking it opened now.
+        const away = quietDays(await r.getSetting<string>('lastOpened'), today);
+        await r.setSetting('lastOpened', today);
+        if (shouldOfferFreshStart(away)) setFreshStartDays(away);
         setReady(true);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -217,7 +242,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const focusUntil = focusRun ? new Date(now.getTime() + leftSec(focusRun, now) * 1000) : null;
       const open = new Set(tasks.filter((t) => t.status !== 'done' && !t.parked).map((t) => t.id));
       const extras = snoozes.filter((s) => s.taskId && open.has(s.taskId));
-      const planCtx = { now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord };
+      const planCtx = { now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord, weekClosed: weekly?.weekStart === weekStart(today) };
       const plan = deliverable ? planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]) : [];
       await notify.applyPlan(plan);
       await r.setSetting('notif.plan', plan);
@@ -225,7 +250,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -393,7 +418,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.setSetting('notif.snoozes', next);
         setSnoozes(next);
       },
-      expenses, money, pauses,
+      expenses, money, pauses, weekly, freshStartDays,
+      weeklyIsDue: weeklyDue(new Date(), weekly),
+      weeklyPlan: weeklyActive(weekly, today) ? weekly : null,
+      freshStartCount: planFreshStart(tasks, new Date()).parked,
+      async loadWeekSummary() {
+        const r = repo.current!;
+        const start = weekStart(today);
+        const records: DayRecord[] = [];
+        for (let i = 0; i < 7; i++) {
+          const rec = await r.getSetting<DayRecord>(`reset:${addDays(start, i)}`);
+          if (rec) records.push(rec);
+        }
+        return weekSummary({ tasks, skips, focus: focusSessions, expenses, records, today });
+      },
+      async finishWeeklyReset(change, goals) {
+        const summary = await this.loadWeekSummary();
+        const rec = finishWeekly(summary, change, goals, new Date());
+        await repo.current!.setSetting('weekly.latest', rec);
+        setWeekly(rec);
+      },
+      async startFresh() {
+        const now = new Date();
+        const plan = planFreshStart(tasks, now);
+        for (const t of plan.save) await repo.current!.saveTask(t);
+        const byId = new Map(plan.save.map((t) => [t.id, t]));
+        setTasks((ts) => ts.map((t) => byId.get(t.id) ?? t));
+        setFreshStartDays(null);
+        return plan.parked;
+      },
+      dismissFreshStart() {
+        setFreshStartDays(null);
+      },
       spentToday: spentOn(expenses, today),
       spentWeek: spentThisWeek(expenses, today),
       waitingPauses: waitingPauses(pauses),
@@ -458,7 +514,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

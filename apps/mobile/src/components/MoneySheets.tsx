@@ -1,6 +1,6 @@
 import { EXPENSE_CATEGORIES, PAY_METHODS, inr, type ExpenseCategory, type PauseTag, type PayMethod } from '@reset/core';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 import { Button, Icon } from './ui';
@@ -8,11 +8,13 @@ import { Button, Icon } from './ui';
 const toNumber = (v: string) => Number(v.replace(/[^0-9.]/g, '')) || 0;
 
 function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
+  // A real pixel limit: a percentage maxHeight resolves against the content-sized parent and clips the sheet.
+  const { height } = useWindowDimensions();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.scrim} onPress={onClose} accessibilityLabel={`Close ${title}`} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={s.sheet} contentContainerStyle={{ gap: space.lg, padding: space.xl, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+        <ScrollView style={[s.sheet, { maxHeight: height * 0.9 }]} contentContainerStyle={{ gap: space.lg, padding: space.xl, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
           <View style={s.row}>
             <Text style={s.h2} accessibilityRole="header">{title}</Text>
             <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"><Icon name="x" size={22} /></Pressable>
@@ -114,7 +116,7 @@ export function MoneySetupSheet({ visible, onClose }: { visible: boolean; onClos
 
 const s = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: 560, width: '100%', alignSelf: 'center', maxHeight: '90%' },
+  sheet: { backgroundColor: color.surface, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: 560, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   h2: { fontSize: 20, fontWeight: '700', color: color.text },
   input: { fontSize: 17, color: color.text, backgroundColor: color.bg, borderRadius: radius.md, borderWidth: 1, borderColor: color.border, paddingHorizontal: 14, paddingVertical: 14 },

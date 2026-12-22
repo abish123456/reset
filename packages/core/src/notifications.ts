@@ -2,9 +2,9 @@ import { addDays, localDay } from './dates';
 import { planLadder } from './escalation';
 import { DEFAULT_NOTIFICATION_SETTINGS, type Id, type NotificationSettings, type PurchasePause, type Task } from './types';
 
-export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause';
+export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly';
 /** Where tapping an inbox item should take you. */
-export type NotifTarget = 'today' | 'reset' | 'money' | 'none';
+export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'none';
 
 /** One notification we have asked the phone to show at a given time. */
 export interface PlannedNotification {
@@ -75,6 +75,8 @@ export interface PlanContext {
   focusUntil: Date | null;
   /** Today's Daily Reset is done, so no evening nudge. */
   dayClosed: boolean;
+  /** This week's Weekly Reset is done, so no Sunday nudge. */
+  weekClosed?: boolean;
 }
 
 /**
@@ -136,6 +138,13 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
         out.push({ key: `ritual:${day}`, at: at.toISOString(), kind: 'ritual', taskId: null, title: 'Daily Reset is ready', body: 'About 2 minutes. Close the day when you are ready.' });
       }
     }
+
+    if (settings.weeklyReset && !ctx.weekClosed && new Date(day + 'T12:00:00').getDay() === 0) {
+      const at = deliveryTime(atTime(day, '18:00'), ctx);
+      if (at.getTime() > now.getTime()) {
+        out.push({ key: `weekly:${day}`, at: at.toISOString(), kind: 'weekly', taskId: null, title: 'Weekly Reset is ready', body: 'See your week in short and pick one change. About 3 minutes.' });
+      }
+    }
   }
 
   for (const e of extras) {
@@ -190,7 +199,7 @@ export function flushDue(inbox: InboxItem[], plan: PlannedNotification[], now: D
   const fresh = due.filter((p) => !inbox.some((i) => i.id === p.key));
   if (fresh.length === 0) return { inbox, waiting, changed: false };
   const items: InboxItem[] = fresh.map((p) => ({
-    id: p.key, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go: p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : 'today',
+    id: p.key, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go: p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : 'today',
   }));
   return { inbox: [...inbox, ...items].sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_INBOX), waiting, changed: true };
 }

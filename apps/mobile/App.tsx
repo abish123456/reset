@@ -18,6 +18,8 @@ import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { MoneyScreen } from './src/screens/MoneyScreen';
 import { PauseScreen } from './src/screens/PauseScreen';
+import { FreshStartScreen } from './src/screens/FreshStartScreen';
+import { WeeklyResetScreen } from './src/screens/WeeklyResetScreen';
 import { Placeholder } from './src/screens/Placeholder';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TasksScreen } from './src/screens/TasksScreen';
@@ -37,6 +39,8 @@ function Shell() {
   const [notifView, setNotifView] = useState<'inbox' | 'settings' | null>(null);
   const [notifFrom, setNotifFrom] = useState<'inbox' | 'settings'>('inbox');
   const [moneyOpen, setMoneyOpen] = useState(false);
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
+  const [freshOpen, setFreshOpen] = useState(false);
   const [pauseId, setPauseId] = useState<string | null>(null);
   const [focusNote, setFocusNote] = useState<string | null>(null);
   const [tasksView, setTasksView] = useState<TaskView>('today');
@@ -60,9 +64,13 @@ function Shell() {
     });
   }, [store.ready]);
 
+  // Once offered, Fresh Start stays open until closed, even after it clears the offer.
+  useEffect(() => { if (store.freshStartDays !== null) setFreshOpen(true); }, [store.freshStartDays]);
+
   const openItem = (item: InboxItem) => {
     void store.markNotifRead(item.id);
     if (item.go === 'reset') { setNotifView(null); setResetOpen(true); }
+    else if (item.go === 'weekly') { setNotifView(null); setWeeklyOpen(true); }
     else if (item.go === 'money') { setNotifView(null); setPauseId(null); setMoneyOpen(true); }
     else if (item.go === 'today') { setNotifView(null); goTab('today'); }
   };
@@ -72,6 +80,20 @@ function Shell() {
   }
   if (!store.ready) {
     return <View style={s.center}><ActivityIndicator color={color.accent} /></View>;
+  }
+  if (freshOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <FreshStartScreen onClose={() => { setFreshOpen(false); goTab('home'); }} />
+      </SafeAreaView>
+    );
+  }
+  if (weeklyOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <WeeklyResetScreen onClose={() => setWeeklyOpen(false)} onDone={() => { setWeeklyOpen(false); goTab('home'); }} />
+      </SafeAreaView>
+    );
   }
   if (notifView === 'settings') {
     return (
@@ -119,10 +141,10 @@ function Shell() {
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={{ flex: 1 }}>
         {tab === 'home' && tasksOpen && <TasksScreen initialView={tasksView} onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
-        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setNotifView('inbox'); }} />}
+        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onWeekly={() => setWeeklyOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setNotifView('inbox'); }} />}
         {tab === 'today' && <TodayScreen onPlan={setPlanId} onReviewTomorrow={() => { setTasksView('tomorrow'); setTasksOpen(true); setTab('home'); }} />}
         {tab === 'insights' && <Placeholder overline="Patterns, not verdicts" title="Insights" note="Insights need a few days of data first. They arrive in M2." />}
-        {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} />}
+        {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} />}
       </View>
       <TabBar active={tab} onChange={goTab} onAdd={() => setAdding(true)} />
       <QuickAddSheet visible={adding} onClose={() => setAdding(false)} />

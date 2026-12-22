@@ -82,6 +82,8 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
         <Row icon="bell" title="Task and routine reminders" sub="At the planned time" value={s.reminders} onChange={(v) => set({ reminders: v })} disabled={off} />
         <Row icon="alert-circle" title="Missed items" sub="One quiet summary in your inbox, not a pile of alerts" value={s.missed} onChange={(v) => set({ missed: v })} disabled={off} />
         <Row icon="moon" title="Daily Reset" sub="Evening at 21:00" value={s.dailyReset} onChange={(v) => set({ dailyReset: v })} disabled={off} />
+        <Row icon="flag" title="Weekly Reset" sub="Sunday at 18:00" value={s.weeklyReset} onChange={(v) => set({ weeklyReset: v })} disabled={off} />
+        <Row icon="shopping-bag" title="Purchase Pause" sub="When a 24-hour cooling-off is over" value={s.purchasePause} onChange={(v) => set({ purchasePause: v })} disabled={off} />
       </Card>
 
       <Card style={{ gap: space.md, opacity: off || !s.reminders ? 0.5 : 1 }}>

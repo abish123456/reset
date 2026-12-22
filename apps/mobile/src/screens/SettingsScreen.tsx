@@ -3,7 +3,7 @@ import { Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, space } from '../theme';
 
-export function SettingsScreen({ onNotifications }: { onNotifications: () => void }) {
+export function SettingsScreen({ onNotifications, onWeekly, onFresh }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void }) {
   const store = useStore();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
@@ -22,6 +22,22 @@ export function SettingsScreen({ onNotifications }: { onNotifications: () => voi
           <View style={{ flex: 1 }}>
             <Text style={s.body}>Notifications</Text>
             <Text style={s.small}>Reminders, quiet hours, leave days</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
+      </Card>
+      <Card style={{ gap: space.lg }}>
+        <Pressable onPress={onWeekly} accessibilityRole="button" accessibilityLabel="Weekly Reset" style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Weekly Reset</Text>
+            <Text style={s.small}>Your week in short and one change. Sunday at 18:00</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
+        <Pressable onPress={onFresh} accessibilityRole="button" accessibilityLabel="Fresh Start" style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Fresh Start</Text>
+            <Text style={s.small}>Park open tasks and begin again. Nothing is deleted</Text>
           </View>
           <Icon name="chevron-right" size={20} tint={color.text2} />
         </Pressable>
