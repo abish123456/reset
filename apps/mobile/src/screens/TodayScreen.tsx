@@ -1,4 +1,4 @@
-import { buildToday, formatDuration, formatTime, isOfficeDay, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
+import { buildToday, dayType, formatDuration, formatTime, isWorking, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, Icon, Overline, ScreenTitle } from '../components/ui';
@@ -17,7 +17,7 @@ const TONE: Record<BlockTone, { bg: string; border: string; fg: string }> = {
 };
 
 /** Plan vs reality: what you planned (grey) next to what happened (coloured). */
-export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: string) => void; onReviewTomorrow: () => void }) {
+export function TodayScreen({ onPlan, onReviewTomorrow, onOffice }: { onPlan: (taskId: string) => void; onReviewTomorrow: () => void; onOffice: () => void }) {
   const store = useStore();
   const now = new Date();
   const view = useMemo(() => buildToday(store.tasks, store.skips, store.today), [store.tasks, store.skips, store.today]);
@@ -33,7 +33,10 @@ export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: str
   const empty = view.planned.length === 0 && view.recorded.length === 0;
   const y = (min: number) => ((min - view.windowStart) / 60) * HOUR_H;
   const { officeStart, officeEnd, officeDays } = store.details;
-  const office = officeStart && officeEnd && isOfficeDay(store.today, officeDays, store.leaveDays) ? `Office ${officeStart} to ${officeEnd}` : null;
+  const record = store.officeLog[store.today];
+  const kind = dayType(store.today, record, officeDays, store.leaveDays);
+  const office = kind !== null && !isWorking(kind) ? 'No office today'
+    : [officeStart && officeEnd ? `Office ${officeStart} to ${officeEnd}` : null, record?.in ? `In ${record.in}` : null, record?.out ? `Out ${record.out}` : null].filter(Boolean).join(' · ') || 'In and Out, and the month view';
 
   const lane = (blocks: LaidOutBlock[], press: boolean) => (
     <View style={[s.lane, { height }]}>
@@ -70,7 +73,16 @@ export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: str
         }
       />
 
-      {office ? <Text style={s.cap}>{office}</Text> : null}
+      <Card>
+        <Pressable onPress={onOffice} accessibilityRole="button" accessibilityLabel={`Office and attendance. ${office}`} style={s.officeRow}>
+          <Icon name="briefcase" size={20} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.strong}>Office and attendance</Text>
+            <Text style={s.cap}>{office}</Text>
+          </View>
+          <Icon name="chevron-right" size={18} tint={color.text2} />
+        </Pressable>
+      </Card>
 
       {load.over ? (
         <Card tone="warn" style={s.rowBetween}>
@@ -136,6 +148,7 @@ export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: str
 }
 
 const s = StyleSheet.create({
+  officeRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 40 },
   page: { flex: 1, backgroundColor: color.bg },
   content: { padding: space.lg, paddingTop: space.xl, gap: space.md, paddingBottom: 32, maxWidth: 720, width: '100%', alignSelf: 'center' },
   cap: { fontSize: font.small, color: color.text2 },

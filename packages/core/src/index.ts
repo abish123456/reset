@@ -24,3 +24,4 @@ export * from './water';
 export * from './sleep';
 export * from './alarms';
 export * from './profile';
+export * from './office';

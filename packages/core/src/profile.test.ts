@@ -37,7 +37,7 @@ describe('profile', () => {
   });
 
   it('shows every part of Home until one is switched off', () => {
-    expect(mergeHomeModules({ money: false })).toEqual({ water: true, sleep: true, focus: true, money: false });
+    expect(mergeHomeModules({ money: false })).toEqual({ office: true, water: true, sleep: true, focus: true, money: false });
   });
 
   it('syncs what belongs to the person', () => {

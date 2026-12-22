@@ -31,6 +31,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Water in ml: each drink recorded and removable, cup sizes, target from weight, exercise and a hot day or your own number. The hot day is ticked by hand (no weather yet)
 - [x] M  Sleep: going to bed and "I'm up", add or fix a night, rating, last 7 days, average, sleep owed, steadiness, goal, work and free wake times, wind-down and wake reminders, and "set alarm in the clock app" on Android. No monthly view yet
 - [x] M  New layout (stage 4): Home as a dashboard (what now, next alert, water, sleep, Big 3 and habits, focus and money; Daily Reset on top in the evening), Health tab, "My details" (weight, height, town, office days and hours, wake times, goals, places), switches for what shows on Home. Office days decide which mornings use the working wake time. Places hold names and addresses only; location comes with travel. Browser-tested, NOT tried on a phone
+- [x] M  Office and attendance (stage 5): In and Out on Home, the Office screen or the reminder; day types (office, home, half day, leave, holiday, week off); late and left early with a grace time; hours worked less breaks; month view with counts, any day editable; optional reminders at office hours. Leave is the same as a leave day everywhere. No location yet, so In is never suggested on arrival. Attendance is not in the CSV export yet. Browser-tested, NOT tried on a phone
 - [ ] S  Check on the phone (stage 0, paused on 22 Dec 2026): do reminders arrive on time with the app closed, do the three buttons work, is the alarm sound loud enough, does the clock-app button fill in the time. Needs a new APK; none of the last changes are compiled for Android yet
 
 ## M2. Money, focus, privacy
@@ -55,7 +56,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] M  Tasks with Start/Pause/Resume/Done clock and `time_entries`
 - [ ] M  Projects linked to goals
 - [ ] M  Time reports (week bars, by project)
-- [ ] M  Attendance calendar, Leave pauses streaks and reminders
+- [x] M  Attendance calendar, Leave pauses reminders (built in M1 as Office; streaks do not exist yet)
 
 ## M5. Desktop
 - [ ] M  Responsive desktop layout with sidebar (prototype: desktop mode)
@@ -70,7 +71,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 
 ## Ideas raised on 22 Dec 2026 (not started, to be chosen)
 Suggested order:
-1. Office in and out times: set office hours once, one tap to mark in and out, show late or early (goes with work days and leave in M4)
+1. Office in and out times: built (see M1)
 2. Sleep: built (see M1), except the monthly view
 3. Weather on Home (a free weather service; needs a town or location)
 4. "Time to leave" reminders from travel times set once per place and mode (bus, bike, bicycle); walking kept separately

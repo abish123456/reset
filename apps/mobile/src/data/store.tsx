@@ -11,6 +11,7 @@ import {
   drinkKey, drinksOn, totalMl, mergeWaterSettings, waterTarget, type Drink, type WaterSettings, type WaterTarget,
   isNight, mergeSleepSettings, nightFromTimes, sleepKey, type SleepNight, type SleepSettings,
   scheduleAlarm, type Alarm,
+  EMPTY_DAY, clockLabel, dayType, officeKey, restDays, type OfficeDay,
   mergeProfileDetails, mergeHomeModules, sortPlaces, type ProfileDetails, type Place, type HomeModules,
   type CloseDayInput, type DayRecord, type Expense, type ExpenseCategory, type MoneySettings, type PauseTag, type PayMethod, type PurchasePause, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
@@ -73,6 +74,15 @@ interface Store {
   places: Place[];
   savePlace(place: Omit<Place, 'id'> & { id?: string }): Promise<void>;
   removePlace(id: string): Promise<void>;
+  /** Office records by day. Leave is kept with the leave days. */
+  officeLog: Record<string, OfficeDay>;
+  saveOfficeDay(day: string, patch: Partial<OfficeDay>): Promise<void>;
+  clearOfficeDay(day: string): Promise<void>;
+  /** Tap In or Out now. */
+  clockIn(): Promise<void>;
+  clockOut(): Promise<void>;
+  /** Leave days, holidays and week offs: the mornings that use the days-off wake time. */
+  restDays: string[];
   /** Which parts show on Home. */
   modules: HomeModules;
   setModules(patch: Partial<HomeModules>): Promise<void>;
@@ -242,6 +252,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [alarms, setAlarms] = useState<Alarm[]>([]);
   const [details, setDetailsState] = useState<ProfileDetails>(() => mergeProfileDetails(null));
   const [places, setPlaces] = useState<Place[]>([]);
+  const [officeLog, setOfficeLog] = useState<Record<string, OfficeDay>>({});
+  // Read through a ref, so two quick taps do not overwrite each other.
+  const officeRef = useRef<Record<string, OfficeDay>>({});
   const [modules, setModulesState] = useState<HomeModules>(() => mergeHomeModules(null));
   const [upcoming, setUpcoming] = useState<PlannedNotification[]>([]);
   const [answered, setAnswered] = useState<string[]>([]);
@@ -321,6 +334,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setAlarms((all['alarms'] as Alarm[] | undefined) ?? []);
       setDetailsState(mergeProfileDetails(all['profile.details'] as Partial<ProfileDetails> | undefined));
       setPlaces((all['places'] as Place[] | undefined) ?? []);
+      const log: Record<string, OfficeDay> = {};
+      for (const [key, value] of Object.entries(all)) {
+        // A cleared day is stored empty, so other phones hear of it.
+        if (key.startsWith('office:') && value) log[key.slice(7)] = value as OfficeDay;
+      }
+      officeRef.current = log;
+      setOfficeLog(log);
       setModulesState(mergeHomeModules(all['home.modules'] as Partial<HomeModules> | undefined));
       setDayRecord(savedDay);
       setLeaveDays(savedLeave);
@@ -499,12 +519,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const drunk = totalMl(drinks);
       const target = waterTarget(waterSettings, today).ml;
       // A snoozed reminder is dropped once it no longer matters.
-      const extras = snoozes.filter((s) => (s.taskId ? open.has(s.taskId) : s.kind !== 'water' || drunk < target));
+      const office = officeLog[today];
+      const extras = snoozes.filter((s) => (s.taskId ? open.has(s.taskId)
+        : s.kind === 'water' ? drunk < target
+        : s.kind === 'office-in' ? !office?.in
+        : s.kind === 'office-out' ? !office?.out
+        : true));
       const planCtx = {
         now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord, weekClosed: weekly?.weekStart === weekStart(today),
         water: { drunkMl: drunk, targetMl: target, cupMl: waterSettings.cupMl, lastDrinkAt: drinks.filter((d) => d.id !== 'earlier').at(-1)?.at ?? null },
         alarms,
-        sleep: { settings: sleepSettings, inBed: !!inBedSince, lastWakeDay: nights[today] ? today : null, officeDays: details.officeDays },
+        sleep: { settings: sleepSettings, inBed: !!inBedSince, lastWakeDay: nights[today] ? today : null, officeDays: details.officeDays, restDays: restDays(officeLog, leaveDays) },
+        office: { remind: details.officeReminder, start: details.officeStart, end: details.officeEnd, officeDays: details.officeDays, log: officeLog },
         answered,
       };
       const plan = planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]);
@@ -516,7 +542,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details.officeDays, answered, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -552,6 +578,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await keepNight(localDay(now), { bedAt, wakeAt: now.toISOString() });
       return true;
     };
+    const putOfficeDay = async (day: string, record: OfficeDay | null) => {
+      const next = { ...officeRef.current };
+      if (record) next[day] = record; else delete next[day];
+      officeRef.current = next;
+      setOfficeLog(next);
+      await repo.current!.setSetting(officeKey(day), record);
+    };
+    const setLeave = async (day: string, on: boolean) => {
+      if (on === leaveDays.includes(day)) return;
+      const next = on ? [...leaveDays, day].sort() : leaveDays.filter((d) => d !== day);
+      setLeaveDays(next);
+      await repo.current!.setSetting('notif.leave', next);
+    };
+    const saveOfficeDay = async (day: string, patch: Partial<OfficeDay>) => {
+      // Marking a day as leave here is the same as marking it a leave day anywhere else.
+      if (patch.type !== undefined) await setLeave(day, patch.type === 'leave');
+      const before = officeRef.current[day] ?? EMPTY_DAY;
+      const record = { ...before, ...patch };
+      if (record.in || record.out) {
+        record.start ??= details.officeStart;
+        record.end ??= details.officeEnd;
+      }
+      await putOfficeDay(day, record);
+    };
+    const tap = async (which: 'in' | 'out') => {
+      const now = new Date();
+      const day = localDay(now);
+      // The first tap stands; changing it is done on the Office screen.
+      if (officeRef.current[day]?.[which]) return;
+      const type = dayType(day, officeRef.current[day], details.officeDays, leaveDays);
+      // Tapping on a day off means you did work.
+      const working = type === 'office' || type === 'wfh' || type === 'half-day' ? type : 'office';
+      await saveOfficeDay(day, { type: working, [which]: clockLabel(now.toISOString()) });
+    };
     const saveSnoozes = async (next: PlannedNotification[]) => {
       snoozesRef.current = next;
       setSnoozes(next);
@@ -576,6 +636,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (item.kind === 'water') await addWater();
       else if (item.kind === 'bedtime') await goToBed();
       else if (item.kind === 'wake') await wakeUp();
+      else if (item.kind === 'office-in') await tap('in');
+      else if (item.kind === 'office-out') await tap('out');
       else if (item.taskId) {
         const t = find(item.taskId);
         if (t && t.status !== 'done') await persist(complete(t, now));
@@ -619,11 +681,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.setSetting('alarms', next);
         if (alarm.on && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
-      details, places, modules,
+      details, places, modules, officeLog, saveOfficeDay,
+      restDays: restDays(officeLog, leaveDays),
+      clearOfficeDay: async (day) => { await setLeave(day, false); await putOfficeDay(day, null); },
+      clockIn: () => tap('in'),
+      clockOut: () => tap('out'),
       async setDetails(patch) {
         const next = { ...details, ...patch };
         setDetailsState(next);
         await repo.current!.setSetting('profile.details', next);
+        if (patch.officeReminder && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
       async savePlace(input) {
         const place = { ...input, id: input.id ?? Crypto.randomUUID() };
@@ -991,7 +1058,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
+  }, [ready, error, tasks, skips, today, badDay, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

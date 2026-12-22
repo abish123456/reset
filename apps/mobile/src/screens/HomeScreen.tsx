@@ -1,4 +1,4 @@
-import { FOCUS_GOAL_MIN, bigThree, clockLabel, confirmLabel, dayLabel, daysBetween, essentials, focusLabel, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, volumeLabel, type Task } from '@reset/core';
+import { FOCUS_GOAL_MIN, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, volumeLabel, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
@@ -16,7 +16,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onHealth: (place: 'water' | 'sleep') => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onHealth: (place: 'water' | 'sleep') => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -30,6 +30,14 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
   const habits = habitsToday(store.tasks, store.today).filter((t) => !big.some((b) => b.id === t.id) && (!store.badDay || t.essential));
   const show = store.modules;
   const snooze = alert?.snoozeMin ?? store.notifSettings.snoozeMin;
+  const record = store.officeLog[store.today];
+  const kind = dayType(store.today, record, store.details.officeDays, store.leaveDays);
+  // Hidden on leave days, holidays and days off.
+  const showOffice = show.office && (kind === null || isWorking(kind));
+  const minutesIn = record?.in ? (now.getHours() * 60 + now.getMinutes() - (Number(record.in.slice(0, 2)) * 60 + Number(record.in.slice(3))) + 1440) % 1440 : 0;
+  const officeLine = record?.out ? (workedMin(record) !== null ? `Worked ${durationLabel(workedMin(record)!)}` : `Out ${record.out}`)
+    : record?.in ? `In ${record.in} · ${durationLabel(minutesIn)} so far`
+    : store.details.officeStart ? `Starts ${store.details.officeStart}` : 'Not in yet';
 
   const tick = (t: Task) => (
     <Pressable key={t.id} onPress={() => store.toggleDone(t.id)} style={s.row} accessibilityRole="checkbox" accessibilityState={{ checked: t.status === 'done' }} accessibilityLabel={t.title}>
@@ -112,7 +120,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
-      {show.water || show.sleep ? (
+      {show.water || show.sleep || showOffice ? (
         <Card style={{ paddingVertical: space.sm, gap: 0 }}>
           {show.water ? (
             <View style={s.row}>
@@ -136,6 +144,19 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
                 </View>
               </Pressable>
               {sleep.action ? <Button kind="soft" label={sleep.action.label} onPress={sleep.action.run} /> : null}
+            </View>
+          ) : null}
+          {showOffice ? (
+            <View style={s.row}>
+              <Pressable style={s.health} onPress={onOffice} accessibilityRole="button" accessibilityLabel={`Office. ${officeLine}. Open Office`}>
+                <Icon name="briefcase" size={20} />
+                <View>
+                  <Text style={s.rowText}>Office</Text>
+                  <Text style={s.small}>{officeLine}</Text>
+                </View>
+              </Pressable>
+              {!record?.in ? <Button kind="soft" label="In" onPress={() => store.clockIn()} />
+                : !record.out ? <Button kind="soft" label="Out" onPress={() => store.clockOut()} /> : null}
             </View>
           ) : null}
         </Card>

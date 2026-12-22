@@ -15,9 +15,13 @@ export interface ProfileDetails {
   /** "HH:MM". Both are null until set. */
   officeStart: string | null;
   officeEnd: string | null;
+  /** Minutes past the start (or before the end) that do not count as late (or early). */
+  graceMin: number;
+  /** Ask for In and Out at the office hours. */
+  officeReminder: boolean;
 }
 
-export const DEFAULT_PROFILE_DETAILS: ProfileDetails = { heightCm: null, town: '', officeDays: DEFAULT_OFFICE_DAYS, officeStart: null, officeEnd: null };
+export const DEFAULT_PROFILE_DETAILS: ProfileDetails = { heightCm: null, town: '', officeDays: DEFAULT_OFFICE_DAYS, officeStart: null, officeEnd: null, graceMin: 10, officeReminder: false };
 
 export const mergeProfileDetails = (saved: Partial<ProfileDetails> | null | undefined): ProfileDetails => ({ ...DEFAULT_PROFILE_DETAILS, ...(saved ?? {}) });
 
@@ -44,13 +48,14 @@ export function sortPlaces(places: Place[]): Place[] {
 
 /** The parts of the app that can be taken off Home. */
 export interface HomeModules {
+  office: boolean;
   water: boolean;
   sleep: boolean;
   focus: boolean;
   money: boolean;
 }
 
-export const mergeHomeModules = (saved: Partial<HomeModules> | null | undefined): HomeModules => ({ water: true, sleep: true, focus: true, money: true, ...(saved ?? {}) });
+export const mergeHomeModules = (saved: Partial<HomeModules> | null | undefined): HomeModules => ({ office: true, water: true, sleep: true, focus: true, money: true, ...(saved ?? {}) });
 
 /** The next reminder or alarm within a day, for Home. */
 export function nextAlert(upcoming: PlannedNotification[], now: Date): PlannedNotification | null {

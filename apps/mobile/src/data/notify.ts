@@ -21,7 +21,7 @@ const ALARM_CHANNEL = 'alarms';
 const isAlarm = (kind: NotifKind) => kind === 'alarm' || kind === 'wake';
 
 /** The kinds that get Confirm, Snooze and Skip buttons. */
-const BUTTONS: NotifKind[] = ['reminder', 'follow-up', 'last-nudge', 'water', 'bedtime', 'wake', 'alarm'];
+const BUTTONS: NotifKind[] = ['reminder', 'follow-up', 'last-nudge', 'water', 'bedtime', 'wake', 'alarm', 'office-in', 'office-out'];
 
 let ready: Promise<void> | null = null;
 /** One-time setup: how to show a notification while the app is open, the Android channels and the buttons. */

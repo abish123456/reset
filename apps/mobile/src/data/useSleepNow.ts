@@ -6,7 +6,7 @@ export function useSleepNow(onFix: () => void) {
   const store = useStore();
   const hour = new Date().getHours();
   const night = store.nights[store.today];
-  const tonight = bedtimeBefore(addDays(store.today, 1), store.sleepSettings, store.leaveDays, store.details.officeDays);
+  const tonight = bedtimeBefore(addDays(store.today, 1), store.sleepSettings, store.restDays, store.details.officeDays);
   // From early evening until the small hours the next thing is going to bed.
   const action = store.inBedSince ? { label: "I'm up", run: async () => { if (!(await store.wakeUp())) onFix(); } }
     : hour >= 20 || hour < 4 ? { label: 'Going to bed', run: async () => { await store.goToBed(); } }

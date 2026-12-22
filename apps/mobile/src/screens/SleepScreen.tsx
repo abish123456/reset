@@ -13,7 +13,7 @@ export function SleepScreen({ onBack }: { onBack: () => void }) {
   const store = useStore();
   const s = store.sleepSettings;
   const last = store.nights[store.today];
-  const tonight = bedtimeBefore(addDays(store.today, 1), s, store.leaveDays, store.details.officeDays);
+  const tonight = bedtimeBefore(addDays(store.today, 1), s, store.restDays, store.details.officeDays);
   const week = Array.from({ length: 7 }, (_, i) => addDays(store.today, -i));
   const recorded = week.map((d) => store.nights[d]).filter((n): n is SleepNight => !!n);
   const stats = sleepStats(recorded, s.goalMin);
@@ -39,7 +39,7 @@ export function SleepScreen({ onBack }: { onBack: () => void }) {
   };
   const clockAlarm = async () => {
     const day = addDays(store.today, 1);
-    const free = isFreeDay(day, store.leaveDays, store.details.officeDays);
+    const free = isFreeDay(day, store.restDays, store.details.officeDays);
     setNote((await setClockAlarm(free ? s.freeWakeTime : s.wakeTime, 'RE:SET wake up')) ? null : 'Could not open the clock app. Set the alarm there yourself.');
   };
 

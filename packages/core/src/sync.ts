@@ -33,7 +33,7 @@ export interface SyncUser {
 }
 
 const SHARED_SETTINGS = new Set(['money.settings', 'weekly.latest', 'profile.onboarding', 'notif.leave', 'water.settings', 'sleep.settings', 'alarms', 'profile.details', 'places', 'home.modules']);
-const DAILY_SETTING = /^(reset|water|badDay|sleep):\d{4}-\d{2}-\d{2}$/;
+const DAILY_SETTING = /^(reset|water|badDay|sleep|office):\d{4}-\d{2}-\d{2}$/;
 /** One record per drink, so two phones never overwrite each other. */
 const DRINK_SETTING = /^drink:\d{4}-\d{2}-\d{2}:[\w-]+$/;
 

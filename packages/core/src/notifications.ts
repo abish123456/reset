@@ -2,13 +2,14 @@ import { ringsOn, type Alarm } from './alarms';
 import { addDays, localDay } from './dates';
 import { planLadder } from './escalation';
 import { dueOccurrences } from './repeat';
+import { officeReminders, type OfficePlan } from './office';
 import { bedtimeBefore, durationLabel, wakeTimeOn, type SleepSettings } from './sleep';
 import { DEFAULT_NOTIFICATION_SETTINGS, type Id, type NotificationSettings, type PurchasePause, type Task } from './types';
 import { GLASS_ML, volumeLabel, waterMinutes } from './water';
 
-export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly' | 'water' | 'bedtime' | 'wake' | 'alarm';
+export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly' | 'water' | 'bedtime' | 'wake' | 'alarm' | 'office-in' | 'office-out';
 /** Where tapping an inbox item should take you. */
-export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'none';
+export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'office' | 'none';
 
 /** The three answers every reminder and alarm takes. */
 export type Answer = 'confirm' | 'snooze' | 'skip';
@@ -18,6 +19,8 @@ export function confirmLabel(kind: NotifKind): string | null {
   if (kind === 'water') return 'I drank it';
   if (kind === 'bedtime') return 'Going to bed';
   if (kind === 'wake') return "I'm up";
+  if (kind === 'office-in') return "I'm in";
+  if (kind === 'office-out') return "I'm out";
   if (kind === 'reminder' || kind === 'follow-up' || kind === 'last-nudge' || kind === 'alarm') return 'Done';
   return null;
 }
@@ -27,6 +30,7 @@ export function moduleLabel(kind: NotifKind): string {
   if (kind === 'water') return 'Water';
   if (kind === 'bedtime' || kind === 'wake') return 'Sleep';
   if (kind === 'alarm') return 'My alarm';
+  if (kind === 'office-in' || kind === 'office-out') return 'Office';
   if (kind === 'pause') return 'Money';
   if (kind === 'ritual' || kind === 'weekly') return 'Review';
   return 'Tasks';
@@ -109,7 +113,8 @@ export interface PlanContext {
   water?: { drunkMl: number; targetMl: number; cupMl: number; lastDrinkAt: string | null };
   /** The person's own alarms. */
   alarms?: Alarm[];
-  sleep?: { settings: SleepSettings; inBed: boolean; lastWakeDay: string | null; officeDays?: number[] };
+  sleep?: { settings: SleepSettings; inBed: boolean; lastWakeDay: string | null; officeDays?: number[]; restDays?: string[] };
+  office?: OfficePlan;
   /** Reminders already answered, as `answeredId` values, so they are not sent again. */
   answered?: string[];
 }
@@ -244,14 +249,17 @@ function alarmAndSleepPlan(ctx: PlanContext): PlannedNotification[] {
     for (const a of ctx.alarms ?? []) {
       if (ringsOn(a, day)) add({ key: `alarm:${a.id}:${day}`, kind: 'alarm', title: a.label.trim() || 'Alarm', body: `Set for ${a.time}.`, snoozeMin: a.snoozeMin }, atTime(day, a.time));
     }
+    if (ctx.office) {
+      for (const r of officeReminders(day, ctx.office, ctx.leaveDays)) add({ key: r.key, kind: r.kind, title: r.title, body: r.body }, atTime(day, r.time));
+    }
     if (!sleep) continue;
     const s = sleep.settings;
     if (s.wakeReminder && sleep.lastWakeDay !== day) {
-      add({ key: `wake:${day}`, kind: 'wake', title: 'Good morning', body: 'Tap when you are up.' }, atTime(day, wakeTimeOn(day, s, ctx.leaveDays, sleep.officeDays)));
+      add({ key: `wake:${day}`, kind: 'wake', title: 'Good morning', body: 'Tap when you are up.' }, atTime(day, wakeTimeOn(day, s, sleep.restDays ?? ctx.leaveDays, sleep.officeDays)));
     }
     // The reminder on this evening is for waking the next day.
     if (s.bedReminder && !(i === 0 && sleep.inBed)) {
-      const bed = bedtimeBefore(addDays(day, 1), s, ctx.leaveDays, sleep.officeDays);
+      const bed = bedtimeBefore(addDays(day, 1), s, sleep.restDays ?? ctx.leaveDays, sleep.officeDays);
       add({ key: `bed:${day}`, kind: 'bedtime', title: 'Time to wind down', body: `Bed by ${clockLabel(bed.toISOString())} for ${durationLabel(s.goalMin)} of sleep.` }, new Date(bed.getTime() - s.windDownMin * 60_000));
     }
   }
@@ -319,7 +327,7 @@ export function flushDue(inbox: InboxItem[], plan: PlannedNotification[], now: D
     // Water keeps one line a day in the inbox, the latest, so it never buries everything else.
     const id = inboxId(p);
     if (p.kind === 'water' && next.some((i) => i.id === id && i.at >= p.at)) continue;
-    const go: NotifTarget = p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'alarm' ? 'none' : 'today';
+    const go: NotifTarget = p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'office-in' || p.kind === 'office-out' ? 'office' : p.kind === 'alarm' ? 'none' : 'today';
     next = [...next.filter((i) => i.id !== id), { id, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go }];
     changed = true;
   }
