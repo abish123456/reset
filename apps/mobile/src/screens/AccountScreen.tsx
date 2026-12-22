@@ -1,4 +1,4 @@
-import { checkCredentials, MIN_PASSWORD, type AuthMode, type CredentialErrors } from '@reset/core';
+import { checkCredentials, MIN_PASSWORD, syncLine, type AuthMode, type CredentialErrors } from '@reset/core';
 import { useRef, useState, type ElementRef } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Icon, Overline } from '../components/ui';
@@ -49,10 +49,21 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
           <Text style={s.small}>Signed in as</Text>
           <Text style={s.strong} selectable>{user.email}</Text>
         </Card>
-        <Card style={{ gap: space.sm }}>
-          <Text style={s.body}>Sync is not turned on yet</Text>
-          <Text style={s.small}>Your tasks, spending and notes are still only on this device. Sync between your devices arrives in a later update. Until then, use Settings → Export my data for a backup.</Text>
-        </Card>
+        {store.syncStatus.state === 'other-account' ? (
+          <Card tone="warn" style={{ gap: space.sm }}>
+            <Text style={s.strong} accessibilityRole="header">This phone has data from another account</Text>
+            <Text style={s.body}>It was last synced with {store.syncStatus.ownerEmail}. Nothing has been sent or received.</Text>
+            <Text style={s.small}>If it is yours, you can add it to {user.email}. If it is someone else's, sign out.</Text>
+            <Button label="Add this data to my account" onPress={() => void store.addPhoneDataToAccount()} />
+          </Card>
+        ) : (
+          <Card style={{ gap: space.sm }}>
+            <Text style={s.small}>Sync</Text>
+            <Text style={s.strong} accessibilityLiveRegion="polite">{syncLine(store.syncStatus, new Date())}</Text>
+            <Text style={s.small}>Tasks, focus time, spending and daily notes are kept with your account. App lock and reminder settings stay on each device.</Text>
+            <Button label="Sync now" kind="soft" disabled={store.syncStatus.state === 'syncing'} onPress={() => void store.syncNow()} />
+          </Card>
+        )}
         <Button
           label={busy ? 'Signing out…' : 'Sign out'} kind="soft" disabled={busy}
           onPress={async () => { setBusy(true); setSignOutError(null); const err = await store.signOut(); setBusy(false); if (err) setSignOutError(err); }}
@@ -107,7 +118,7 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {header}
-        <Text style={s.sub}>An account is optional. RE:SET works fully without one. It will let your data sync between your devices once sync is added.</Text>
+        <Text style={s.sub}>An account is optional. RE:SET works fully without one. Signing in keeps a copy of your data with your account and syncs it between your devices.</Text>
 
         <View style={s.tabs} accessibilityRole="tablist">
           {(['signIn', 'signUp'] as const).map((m) => (

@@ -75,10 +75,10 @@ export function interpretSignUp(data: { user: { id: string; email?: string | nul
 /** Where the account stands on this device. */
 export type AccountState = { status: 'loading' } | { status: 'out' } | { status: 'in'; user: AuthUser };
 
-/** One line for Settings. Sync is not built yet, so being signed in is not the same as being backed up. */
-export function accountSummary(state: AccountState, configured: boolean): { title: string; detail: string } {
+/** The Account row in Settings. `syncText` says where sync stands once someone is signed in. */
+export function accountSummary(state: AccountState, configured: boolean, syncText = ''): { title: string; detail: string } {
   if (!configured) return { title: 'Account', detail: 'Sign-in is not set up in this build. Everything works on this device.' };
   if (state.status === 'loading') return { title: 'Account', detail: 'Checking…' };
   if (state.status === 'out') return { title: 'Sign in or create an account', detail: 'Optional. Everything works without one.' };
-  return { title: state.user.email, detail: 'Signed in. Sync is not turned on yet, so your data is still only on this device.' };
+  return { title: state.user.email, detail: syncText || 'Signed in' };
 }

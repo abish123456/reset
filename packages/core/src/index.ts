@@ -18,3 +18,4 @@ export * from './insights';
 export * from './appLock';
 export * from './onboarding';
 export * from './auth';
+export * from './sync';

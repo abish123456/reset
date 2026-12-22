@@ -67,9 +67,8 @@ describe('sign-up outcome', () => {
 describe('settings summary', () => {
   it('not configured', () => expect(accountSummary({ status: 'out' }, false).detail).toMatch(/not set up/));
   it('signed out', () => expect(accountSummary({ status: 'out' }, true).title).toMatch(/Sign in/));
-  it('signed in is honest that nothing is synced yet', () => {
-    const s = accountSummary({ status: 'in', user: { id: 'u', email: 'me@mail.com' } }, true);
-    expect(s.title).toBe('me@mail.com');
-    expect(s.detail).toMatch(/not turned on yet/);
+  it('signed in shows the email and where sync stands', () => {
+    const s = accountSummary({ status: 'in', user: { id: 'u', email: 'me@mail.com' } }, true, 'Synced just now');
+    expect(s).toEqual({ title: 'me@mail.com', detail: 'Synced just now' });
   });
 });

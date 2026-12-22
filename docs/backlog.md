@@ -34,10 +34,12 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Goal-first onboarding
 
 ## M3. Accounts and sync
-- [x] M  Email and password sign-in. Optional account in Settings (sign in, create account, "check your email", sign out). Session kept in secure storage and restored on launch. Signing out never touches local data. Browser-tested with a fake account server (build with `EXPO_PUBLIC_FAKE_AUTH=1`); NOT yet tried against the real Supabase project or on a phone. Not done: "Forgot password" (needs a reset page in `apps/web` and the redirect URL allowed in Supabase), Google sign-in is the next item. Signing in as a different person on a phone that already has data needs a rule when sync is built
+- [x] M  Email and password sign-in. Optional account in Settings (sign in, create account, "check your email", sign out). Session kept in secure storage and restored on launch. Signing out never touches local data. Browser-tested with a fake account server (build with `EXPO_PUBLIC_FAKE_AUTH=1`) and then against the real Supabase project (sign-up, reload, sign-out, wrong and right password, duplicate email; the sign-up trigger made the profile row). Confirm email was switched off in Supabase for the beta. NOT yet tried on a phone. Not done: "Forgot password" (needs a reset page in `apps/web` and the redirect URL allowed in Supabase), Google sign-in is the next item. Signing in as a different person on a phone that already has data needs a rule when sync is built
 - [ ] M  Google sign-in
-- [ ] L  Sync: push and pull by `updated_at`, soft deletes, conflict rule (last write wins)
-- [ ] S  Sync status in Settings ("Local only" / "Synced")
+- [x] L  Sync: works offline and sends changes when it can; the newest change to a record wins. Covers tasks, skip reasons, focus sessions, parked thoughts, expenses, Purchase Pauses, money settings, daily records, water, Bad Day Mode, leave days, weekly record and onboarding goals. App lock, notification settings, inbox and a running timer stay on the device. A different account on a phone with data has to confirm before anything is mixed. Tested: unit tests (memory and SQLite), migration and access rules on a local Postgres, two pretend phones in the browser, then signed in against the real Supabase project with the real build (first upload, second phone, edits, a delete and an offline spell, checked in the database). NOT yet tried on a phone
+- [x] S  Sync status in Settings and on the Account screen (synced, waiting, could not sync, paused), with "Sync now"
+- [ ] S  "I already have an account" on the first onboarding screen. Today a new phone has to get past onboarding before signing in, and any starter tasks made there are added to the account
+- [ ] S  Water from two phones on the same day: the later count replaces the earlier one, it does not add up
 - [ ] M  Account deletion and data export API routes in `apps/web`
 
 ## M4. Work module (optional, switchable in Settings)

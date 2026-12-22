@@ -14,3 +14,6 @@ Schema lives in `migrations/`. Free tier notes: no automatic backups and the pro
 - **Password length**: the app asks for at least 8 characters when creating an account.
 
 Row-level security is on for every table: a signed-in user can only read and write their own rows.
+
+## Sync (`0006_sync.sql`)
+The app writes only through the `sync_push` function and reads `sync_items`. Signed-out requests are refused, and signed-in people cannot delete rows (a removed record stays as a marker so other devices learn about it). Deleting a user under Authentication -> Users removes all their synced data.

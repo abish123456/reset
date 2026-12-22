@@ -32,7 +32,7 @@ export interface Backup {
 }
 
 export function buildBackup(data: AllData, now: Date): Backup {
-  const settings = Object.fromEntries(Object.entries(data.settings).filter(([k]) => !NOT_BACKED_UP.has(k)));
+  const settings = Object.fromEntries(Object.entries(data.settings).filter(([k]) => !k.startsWith('sync.') && !NOT_BACKED_UP.has(k)));
   return {
     app: 'RE:SET',
     backupVersion: BACKUP_VERSION,

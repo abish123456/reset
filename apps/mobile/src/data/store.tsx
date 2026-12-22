@@ -1,5 +1,6 @@
 import {
   type AccountState, type SignInResult, type SignUpResult,
+  createSyncer, type AuthUser, type Syncer, type SyncStatus,
   focusGoals, needsOnboarding, planOnboarding, skippedProfile, type Nudge, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
   backupFilename, backupJson, buildBackup, buildCsv, csvFilename, type AllData, type CsvKind,
@@ -15,6 +16,7 @@ import { authService } from './authService';
 import { openRepo } from './db';
 import * as notify from './notify';
 import * as deviceAuth from './deviceAuth';
+import { transportFor } from './syncTransport';
 import { saveTextFile } from './saveFile';
 
 export const WATER_GOAL = 8;
@@ -144,6 +146,11 @@ interface Store {
   signIn(email: string, password: string): Promise<SignInResult>;
   /** An error message, or null once signed out. */
   signOut(): Promise<string | null>;
+  syncStatus: SyncStatus;
+  /** Swap changes with the account now. Does nothing when signed out. */
+  syncNow(): Promise<void>;
+  /** After the person agreed: add what is on this phone to the account now signed in. */
+  addPhoneDataToAccount(): Promise<void>;
   lock: LockSettings;
   /** Whether this device can ask for a fingerprint, face or PIN. Null until checked. */
   lockSupported: boolean | null;
@@ -171,6 +178,13 @@ export function useStore(): Store {
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const repo = useRef<Repo | null>(null);
+  const syncer = useRef<Syncer | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: 'off' });
+  const userRef = useRef<AuthUser | null>(null);
+  const syncing = useRef(false);
+  const syncAgain = useRef(false);
+  /** Counts local changes, so a reload can tell if something was written while it was reading. */
+  const changes = useRef(0);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -209,33 +223,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const chain = useRef<Promise<void>>(Promise.resolve());
   const today = localDay(new Date());
 
+  /** Read everything that can also change through sync. Re-reads if something was written meanwhile. */
+  const loadData = useCallback(async (r: Repo) => {
+    for (;;) {
+      const before = changes.current;
+      const savedTasks = await r.listTasks();
+      const savedProfile = await r.getSetting<OnboardingProfile>('profile.onboarding');
+      const savedSkips = await r.listSkips();
+      const savedBadDay = (await r.getSetting<boolean>(`badDay:${today}`)) ?? false;
+      const savedWater = (await r.getSetting<number>(`water:${today}`)) ?? 0;
+      const savedDay = (await r.getSetting<DayRecord>(`reset:${today}`)) ?? null;
+      const savedLeave = (await r.getSetting<string[]>('notif.leave')) ?? [];
+      const savedFocus = await r.listFocusSessions();
+      const savedThoughts = await r.listThoughts();
+      const savedExpenses = await r.listExpenses();
+      const savedPauses = await r.listPauses();
+      const savedMoney = mergeMoneySettings(await r.getSetting<Partial<MoneySettings>>('money.settings'));
+      const savedWeekly = (await r.getSetting<WeeklyRecord>('weekly.latest')) ?? null;
+      if (changes.current !== before) continue;
+      setProfile(savedProfile);
+      setOnboardingNeeded(needsOnboarding(savedProfile, savedTasks.length));
+      setTasks(savedTasks);
+      setSkips(savedSkips);
+      setBadDayState(savedBadDay);
+      setWater(savedWater);
+      setDayRecord(savedDay);
+      setLeaveDays(savedLeave);
+      setFocusSessions(savedFocus);
+      setThoughts(savedThoughts);
+      setExpenses(savedExpenses);
+      setPauses(savedPauses);
+      setMoneyState(savedMoney);
+      setWeekly(savedWeekly);
+      return;
+    }
+  }, [today]);
+
   useEffect(() => {
     (async () => {
       try {
-        const r = await openRepo();
+        // One syncer for the life of the app: this effect runs again when the day changes.
+        syncer.current ??= await createSyncer(await openRepo());
+        const r = syncer.current.repo;
         repo.current = r;
-        const savedTasks = await r.listTasks();
-        const savedProfile = await r.getSetting<OnboardingProfile>('profile.onboarding');
-        setProfile(savedProfile);
-        setOnboardingNeeded(needsOnboarding(savedProfile, savedTasks.length));
-        setTasks(savedTasks);
-        setSkips(await r.listSkips());
-        setBadDayState((await r.getSetting<boolean>(`badDay:${today}`)) ?? false);
-        setWater((await r.getSetting<number>(`water:${today}`)) ?? 0);
-        setDayRecord((await r.getSetting<DayRecord>(`reset:${today}`)) ?? null);
+        await loadData(r);
         setNotifSettingsState(mergeSettings(await r.getSetting<Partial<NotificationSettings>>('notif.settings')));
-        setLeaveDays((await r.getSetting<string[]>('notif.leave')) ?? []);
         inboxRef.current = (await r.getSetting<InboxItem[]>('notif.inbox')) ?? [];
         setInbox(inboxRef.current);
         setSnoozes((await r.getSetting<PlannedNotification[]>('notif.snoozes')) ?? []);
         setPermission(await notify.getPermission());
         setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
-        setFocusSessions(await r.listFocusSessions());
-        setThoughts(await r.listThoughts());
-        setExpenses(await r.listExpenses());
-        setPauses(await r.listPauses());
-        setMoneyState(mergeMoneySettings(await r.getSetting<Partial<MoneySettings>>('money.settings')));
-        setWeekly((await r.getSetting<WeeklyRecord>('weekly.latest')) ?? null);
         const savedLock = mergeLockSettings(await r.getSetting<Partial<LockSettings>>('lock.settings'));
         setLockState(savedLock);
         setLockSupported(await deviceAuth.supported());
@@ -250,7 +287,68 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setError(e instanceof Error ? e.message : String(e));
       }
     })();
-  }, [today]);
+  }, [today, loadData]);
+
+  const userId = account.status === 'in' ? account.user.id : null;
+  userRef.current = account.status === 'in' ? account.user : null;
+
+  /** One sync at a time. A request made while one is running causes one more afterwards. */
+  const syncNow = useCallback(async () => {
+    const sync = syncer.current;
+    if (!sync || !userRef.current) return;
+    if (syncing.current) { syncAgain.current = true; return; }
+    syncing.current = true;
+    try {
+      do {
+        syncAgain.current = false;
+        const user: AuthUser | null = userRef.current;
+        if (!user) break;
+        // Only say "syncing" when there is something to show for it, so the line does not flicker every minute.
+        setSyncStatus((s) => (s.state === 'synced' && sync.info().pending === 0 ? s : { state: 'syncing' }));
+        const before = sync.info().received;
+        // Anything that arrived goes on screen, even if something failed afterwards.
+        const showArrivals = async () => { if (sync.info().received !== before) await loadData(sync.repo); };
+        try {
+          const out = await sync.run(user, transportFor(user.id));
+          await showArrivals();
+          if (userRef.current?.id !== user.id) continue;
+          if (out.kind === 'other-account') { setSyncStatus({ state: 'other-account', ownerEmail: out.ownerEmail }); break; }
+          setSyncStatus({ state: 'synced', at: new Date().toISOString() });
+        } catch {
+          await showArrivals();
+          if (userRef.current?.id !== user.id) continue;
+          setSyncStatus({ state: 'error', pending: sync.info().pending });
+          break;
+        }
+      } while (syncAgain.current);
+    } finally {
+      syncing.current = false;
+    }
+  }, [loadData]);
+
+  // Sync on launch and sign-in, then once a minute and whenever the app comes back to the front.
+  useEffect(() => {
+    if (!ready || !userId) { setSyncStatus({ state: 'off' }); return; }
+    void syncNow();
+  }, [ready, userId, syncNow]);
+
+  useEffect(() => {
+    if (ready && tick > 0) void syncNow();
+  }, [ready, tick, syncNow]);
+
+  // Send a change a few seconds after it is made.
+  useEffect(() => {
+    if (!ready) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const off = syncer.current!.onLocalChange(() => {
+      changes.current++;
+      if (!userRef.current) return;
+      setSyncStatus((s) => (s.state === 'other-account' ? s : { state: 'waiting', pending: syncer.current!.info().pending }));
+      clearTimeout(timer);
+      timer = setTimeout(() => void syncNow(), 3000);
+    });
+    return () => { off(); clearTimeout(timer); };
+  }, [ready, syncNow]);
 
   // Restore a saved account on launch, then follow sign-in and sign-out. Failing to reach the server never blocks the app.
   useEffect(() => {
@@ -299,7 +397,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // 1. Quietly mark tasks missed once their whole reminder ladder has passed.
       const ids = overdueIds(tasks, { now, settings: notifSettings, badDay, leaveDays });
       if (ids.length) {
-        for (const t of tasks.filter((x) => ids.includes(x.id))) await persist({ ...t, missed: true, updatedAt: now.toISOString() });
+        // Each device works this out for itself, so it is saved without syncing and without counting as an edit.
+        const local = syncer.current!.local;
+        const marked = (await local.listTasks()).filter((t) => ids.includes(t.id) && !t.missed && t.status !== 'done').map((t) => ({ ...t, missed: true }));
+        for (const t of marked) await local.saveTask(t);
+        setTasks((ts) => ts.map((t) => marked.find((m) => m.id === t.id) ?? t));
         if (notifSettings.missed) {
           const titles = tasks.filter((t) => (t.missed || ids.includes(t.id)) && t.status !== 'done' && !t.parked && t.dueDate === today).map((t) => t.title);
           await saveInbox(upsertMissedSummary(inboxRef.current, titles, now));
@@ -335,6 +437,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (t) await persist(fn(t, new Date()));
     };
     return {
+      syncStatus, syncNow,
+      async addPhoneDataToAccount() {
+        const user = userRef.current;
+        if (!user) return;
+        await syncer.current!.adopt(user);
+        setSyncStatus({ state: 'syncing' });
+        await syncNow();
+      },
       ready, error, tasks, skips, today, badDay, water, whatNow, focusRun, focusSessions, thoughts,
       focusToday: focusMinutesOn(focusSessions, today),
       lists: splitTasks(tasks, today),
@@ -675,7 +785,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

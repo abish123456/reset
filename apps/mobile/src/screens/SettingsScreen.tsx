@@ -1,4 +1,4 @@
-import { accountSummary, GRACE_OPTIONS } from '@reset/core';
+import { accountSummary, GRACE_OPTIONS, syncLine } from '@reset/core';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Card, Icon, ScreenTitle } from '../components/ui';
@@ -7,7 +7,7 @@ import { color, font, radius, space } from '../theme';
 
 export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, onAccount }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
   const store = useStore();
-  const acct = accountSummary(store.account, store.accountConfigured);
+  const acct = accountSummary(store.account, store.accountConfigured, syncLine(store.syncStatus, new Date()));
   const [lockNote, setLockNote] = useState<string | null>(null);
   const toggleLock = async (on: boolean) => {
     setLockNote(null);
@@ -98,7 +98,7 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, o
       </Card>
       <Card>
         <Text style={s.body}>Your data stays on this device.</Text>
-        <Text style={s.small}>No AI, and an account is optional. Sync arrives in a later update. Version 0.1 · private beta.</Text>
+        <Text style={s.small}>No AI, and an account is optional. Version 0.1 · private beta.</Text>
       </Card>
     </ScrollView>
   );
