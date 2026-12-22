@@ -1,6 +1,6 @@
 import {
-  applySkip, complete, localDay, missedToday, moveToTomorrow, park, pickWhatNow, planCloseDay, reopen, schedule, scorecard, setEssential, splitTasks, topReason, unpark, unschedule,
-  type CloseDayInput, type DayRecord, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
+  applySkip, complete, extendRun, finishRun, focusMinutesOn, localDay, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
+  type CloseDayInput, type DayRecord, type FocusRun, type FocusSession, type ParkedThought, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -53,6 +53,23 @@ interface Store {
   showAnother(): void;
   setBadDay(on: boolean): Promise<void>;
   addWater(glasses?: number): Promise<void>;
+  /** The session in progress, if any. It keeps counting while the app is closed. */
+  focusRun: FocusRun | null;
+  focusSessions: FocusSession[];
+  /** Minutes of focus logged today. */
+  focusToday: number;
+  thoughts: ParkedThought[];
+  startFocus(title: string, taskId: string | null, minutes: number): Promise<void>;
+  /** Pause if running, resume if paused. */
+  togglePauseFocus(): Promise<void>;
+  /** "Keep going": five more minutes. */
+  keepGoing(): Promise<void>;
+  /** Demo only: jump one minute ahead. */
+  skipAheadFocus(): Promise<void>;
+  /** Log the time and close the session. Returns the minutes logged (0 if it was too short to count). */
+  finishFocus(): Promise<number>;
+  parkThought(text: string): Promise<void>;
+  deleteThought(id: string): Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -73,6 +90,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [water, setWater] = useState(0);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [dayRecord, setDayRecord] = useState<DayRecord | null>(null);
+  const [focusRun, setFocusRun] = useState<FocusRun | null>(null);
+  const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
+  const [thoughts, setThoughts] = useState<ParkedThought[]>([]);
   const today = localDay(new Date());
 
   useEffect(() => {
@@ -89,6 +109,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setBadDayState((await r.getSetting<boolean>(`badDay:${today}`)) ?? false);
         setWater((await r.getSetting<number>(`water:${today}`)) ?? 0);
         setDayRecord((await r.getSetting<DayRecord>(`reset:${today}`)) ?? null);
+        setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
+        setFocusSessions(await r.listFocusSessions());
+        setThoughts(await r.listThoughts());
         setReady(true);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -110,7 +133,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (t) await persist(fn(t, new Date()));
     };
     return {
-      ready, error, tasks, skips, today, badDay, water, whatNow,
+      ready, error, tasks, skips, today, badDay, water, whatNow, focusRun, focusSessions, thoughts,
+      focusToday: focusMinutesOn(focusSessions, today),
       lists: splitTasks(tasks, today),
       top: topReason(skips),
       missed: missedToday(tasks),
@@ -165,13 +189,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         setDayRecord(plan.record);
       },
+      async startFocus(title, taskId, minutes) {
+        const run = startRun(title, taskId, minutes, new Date());
+        await repo.current!.setSetting('focus.active', run);
+        setFocusRun(run);
+      },
+      async togglePauseFocus() {
+        if (!focusRun) return;
+        const now = new Date();
+        const next = focusRun.pausedAt ? resumeRun(focusRun, now) : pauseRun(focusRun, now);
+        await repo.current!.setSetting('focus.active', next);
+        setFocusRun(next);
+      },
+      async keepGoing() {
+        if (!focusRun) return;
+        const next = extendRun(focusRun, new Date());
+        await repo.current!.setSetting('focus.active', next);
+        setFocusRun(next);
+      },
+      async skipAheadFocus() {
+        if (!focusRun) return;
+        const next = skipAhead(focusRun, 60);
+        await repo.current!.setSetting('focus.active', next);
+        setFocusRun(next);
+      },
+      async finishFocus() {
+        if (!focusRun) return 0;
+        const now = new Date();
+        const session = finishRun(focusRun, now, Crypto.randomUUID());
+        await repo.current!.setSetting('focus.active', null);
+        setFocusRun(null);
+        if (!session) return 0;
+        await repo.current!.addFocusSession(session);
+        setFocusSessions((s) => [...s, session]);
+        // The time counts towards the task too, so the Today timeline can show real lengths.
+        const t = session.taskId ? find(session.taskId) : undefined;
+        if (t) await persist({ ...t, workedSec: t.workedSec + session.minutes * 60, updatedAt: now.toISOString() });
+        return session.minutes;
+      },
+      async parkThought(text) {
+        const v = text.trim();
+        if (!v) return;
+        const thought = { id: Crypto.randomUUID(), text: v, createdAt: new Date().toISOString() };
+        await repo.current!.saveThought(thought);
+        setThoughts((ts) => [...ts, thought]);
+      },
+      async deleteThought(id) {
+        await repo.current!.deleteThought(id, new Date());
+        setThoughts((ts) => ts.filter((t) => t.id !== id));
+      },
       async addWater(glasses = 1) {
         const next = Math.min(WATER_GOAL, water + Math.max(1, glasses));
         await repo.current!.setSetting(`water:${today}`, next);
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

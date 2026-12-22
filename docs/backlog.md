@@ -26,7 +26,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 
 ## M2. Money, focus, privacy
 - [ ] M  Money: expenses, weekly total, Purchase Pause timer
-- [ ] M  Focus: Just start 5-minute session, session history
+- [x] M  Focus: Just start 5-minute session (pause, keep going, park a thought), session history and parked thoughts. Running session is saved so it survives closing the app. Time counts towards the task (feeds Today lane lengths). Still to do: Focus tile on Daily Reset, held reminders (needs notifications)
 - [ ] M  Weekly Reset and Fresh Start
 - [ ] M  Insights with sample sizes ("pattern, not cause")
 - [ ] S  App lock (biometrics or device PIN)

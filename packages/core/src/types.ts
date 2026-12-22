@@ -86,6 +86,22 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
 export const SKIP_REASONS = ['Tired', 'Busy', 'Forgot', 'Not in the mood', 'Unwell', 'Plans changed', 'Other'] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
+/** One finished focus session. Only sessions with at least a little real time are kept. */
+export interface FocusSession {
+  id: Id;
+  taskId: Id | null;
+  title: string;
+  minutes: number;
+  startedAt: string; // ISO
+}
+
+/** A stray thought parked during a session so it does not pull you away. */
+export interface ParkedThought {
+  id: Id;
+  text: string;
+  createdAt: string; // ISO
+}
+
 export interface SkipRecord {
   id: Id;
   taskId: Id | null;

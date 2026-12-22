@@ -1,4 +1,4 @@
-import { bigThree, daysBetween, essentials, greeting, longDate, type Task } from '@reset/core';
+import { FOCUS_GOAL_MIN, bigThree, daysBetween, essentials, focusLabel, greeting, longDate, type Task } from '@reset/core';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { WATER_GOAL, useStore } from '../data/store';
@@ -14,7 +14,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -33,7 +33,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () =
             {dueText(hero, store.today) ? <Text style={s.heroSub}>{dueText(hero, store.today)}</Text> : null}
             {hero.minimumVersion ? <Text style={s.heroSub}>Smallest version: {hero.minimumVersion}</Text> : null}
             <View style={s.heroActions}>
-              <Button kind="onDark" icon="play" label={hero.status === 'progress' ? 'In progress' : 'Just start · 5 min'} onPress={() => store.startTask(hero.id)} disabled={hero.status === 'progress'} />
+              <Button kind="onDark" icon="play" label="Just start · 5 min" onPress={async () => { await store.startTask(hero.id); await store.startFocus(hero.title, hero.id, 5); }} />
               <Button kind="ghostOnDark" label="Show another" onPress={store.showAnother} />
             </View>
           </>
@@ -116,7 +116,9 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () =
           <Text style={s.tileValue}>{store.water} / {WATER_GOAL}</Text>
           <Text style={s.small}>tap to add</Text>
         </Pressable>
-        <View style={s.tile}><Text style={s.small}>Focus</Text><Text style={s.tileValue}>0m</Text><Text style={s.small}>of 3h</Text></View>
+        <Pressable style={s.tile} onPress={onFocus} accessibilityRole="button" accessibilityLabel={`Focus ${focusLabel(store.focusToday)} of ${focusLabel(FOCUS_GOAL_MIN)}. Open Focus`}>
+          <Text style={s.small}>Focus</Text><Text style={s.tileValue}>{focusLabel(store.focusToday)}</Text><Text style={s.small}>of {focusLabel(FOCUS_GOAL_MIN)}</Text>
+        </Pressable>
         <View style={s.tile}><Text style={s.small}>Spent</Text><Text style={s.tileValue}>₹0</Text><Text style={s.small}>of ₹1,000</Text></View>
       </View>
 

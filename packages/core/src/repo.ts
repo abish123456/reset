@@ -1,4 +1,4 @@
-import type { SkipRecord, Task } from './types';
+import type { FocusSession, ParkedThought, SkipRecord, Task } from './types';
 
 /**
  * Storage the apps talk to. The device is the source of truth (offline first).
@@ -13,6 +13,12 @@ export interface Repo {
   deleteTask(id: string, now: Date): Promise<void>;
   addSkip(record: SkipRecord): Promise<void>;
   listSkips(): Promise<SkipRecord[]>;
+  /** Ignores a session id it already has, so a retry cannot double-count. */
+  addFocusSession(session: FocusSession): Promise<void>;
+  listFocusSessions(): Promise<FocusSession[]>;
+  saveThought(thought: ParkedThought): Promise<void>;
+  listThoughts(): Promise<ParkedThought[]>;
+  deleteThought(id: string, now: Date): Promise<void>;
   getSetting<T>(key: string): Promise<T | null>;
   setSetting<T>(key: string, value: T): Promise<void>;
 }
@@ -26,6 +32,8 @@ export interface Persistence {
 interface Snapshot {
   tasks: Task[];
   skips?: SkipRecord[];
+  focus?: FocusSession[];
+  thoughts?: ParkedThought[];
   settings: Record<string, unknown>;
 }
 
@@ -33,8 +41,10 @@ interface Snapshot {
 export function createMemoryRepo(persistence?: Persistence): Repo {
   let tasks: Task[] = [];
   let skips: SkipRecord[] = [];
+  let focus: FocusSession[] = [];
+  let thoughts: ParkedThought[] = [];
   let settings: Record<string, unknown> = {};
-  const flush = () => persistence?.save(JSON.stringify({ tasks, skips, settings } satisfies Snapshot));
+  const flush = () => persistence?.save(JSON.stringify({ tasks, skips, focus, thoughts, settings } satisfies Snapshot));
   return {
     async init() {
       const raw = persistence?.load();
@@ -44,6 +54,8 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
           // Older snapshots predate some fields; fill them in rather than crash.
           tasks = (snap.tasks ?? []).map((t) => ({ ...t, doneMinimum: t.doneMinimum ?? false, startTime: t.startTime ?? null }));
           skips = snap.skips ?? [];
+          focus = snap.focus ?? [];
+          thoughts = snap.thoughts ?? [];
           settings = snap.settings ?? {};
         } catch {
           /* a corrupt snapshot starts fresh rather than crashing the app */
@@ -70,6 +82,26 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
     async listSkips() {
       return skips.map((r) => ({ ...r }));
     },
+    async addFocusSession(session) {
+      if (!focus.some((x) => x.id === session.id)) focus.push({ ...session });
+      flush();
+    },
+    async listFocusSessions() {
+      return focus.map((x) => ({ ...x }));
+    },
+    async saveThought(thought) {
+      const i = thoughts.findIndex((x) => x.id === thought.id);
+      if (i >= 0) thoughts[i] = { ...thought };
+      else thoughts.push({ ...thought });
+      flush();
+    },
+    async listThoughts() {
+      return thoughts.map((x) => ({ ...x }));
+    },
+    async deleteThought(id) {
+      thoughts = thoughts.filter((x) => x.id !== id);
+      flush();
+    },
     async getSetting<T>(key: string) {
       return key in settings ? (settings[key] as T) : null;
     },
@@ -87,7 +119,7 @@ export interface SqlDriver {
   all<T>(sql: string, params?: ReadonlyArray<string | number | null>): Promise<T[]>;
 }
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const SCHEMA_V1 = `
 create table if not exists tasks (
@@ -132,6 +164,24 @@ export const SCHEMA_V3 = `
 alter table tasks add column start_time text;
 `;
 
+/** v4: focus sessions and parked thoughts. */
+export const SCHEMA_V4 = `
+create table if not exists focus_sessions (
+  id text primary key not null,
+  task_id text,
+  title text not null,
+  minutes integer not null,
+  started_at text not null
+);
+create index if not exists focus_sessions_started on focus_sessions (started_at);
+create table if not exists parked_thoughts (
+  id text primary key not null,
+  text text not null,
+  created_at text not null,
+  deleted_at text
+);
+`;
+
 interface TaskRow {
   id: string; title: string; project_id: string | null; status: Task['status'];
   big: number; essential: number; done_minimum: number; estimate_min: number | null; minimum_version: string | null;
@@ -166,6 +216,11 @@ export function createSqlRepo(db: SqlDriver): Repo {
       if (version < 3) {
         await db.exec(SCHEMA_V3);
         await db.exec('pragma user_version = 3');
+        version = 3;
+      }
+      if (version < 4) {
+        await db.exec(SCHEMA_V4);
+        await db.exec('pragma user_version = 4');
       }
     },
     async listTasks() {
@@ -196,6 +251,26 @@ export function createSqlRepo(db: SqlDriver): Repo {
     async listSkips() {
       const rows = await db.all<{ id: string; task_id: string | null; reason: SkipRecord['reason']; created_at: string }>('select * from skip_reasons order by created_at, id');
       return rows.map((r) => ({ id: r.id, taskId: r.task_id, reason: r.reason, createdAt: r.created_at }));
+    },
+    async addFocusSession(f) {
+      await db.run('insert into focus_sessions (id, task_id, title, minutes, started_at) values (?, ?, ?, ?, ?) on conflict(id) do nothing', [f.id, f.taskId, f.title, f.minutes, f.startedAt]);
+    },
+    async listFocusSessions() {
+      const rows = await db.all<{ id: string; task_id: string | null; title: string; minutes: number; started_at: string }>('select * from focus_sessions order by started_at, id');
+      return rows.map((r) => ({ id: r.id, taskId: r.task_id, title: r.title, minutes: r.minutes, startedAt: r.started_at }));
+    },
+    async saveThought(t) {
+      await db.run(
+        'insert into parked_thoughts (id, text, created_at, deleted_at) values (?, ?, ?, null) on conflict(id) do update set text = excluded.text, deleted_at = null',
+        [t.id, t.text, t.createdAt],
+      );
+    },
+    async listThoughts() {
+      const rows = await db.all<{ id: string; text: string; created_at: string }>('select id, text, created_at from parked_thoughts where deleted_at is null order by created_at, id');
+      return rows.map((r) => ({ id: r.id, text: r.text, createdAt: r.created_at }));
+    },
+    async deleteThought(id, now) {
+      await db.run('update parked_thoughts set deleted_at = ? where id = ?', [now.toISOString(), id]);
     },
     async getSetting<T>(key: string) {
       const [row] = await db.all<{ value: string }>('select value from settings where key = ?', [key]);

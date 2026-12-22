@@ -147,6 +147,6 @@ describe('schema v3', () => {
     expect((await repo.listTasks())[0]).toMatchObject({ id: 'old', startTime: null });
     await repo.saveTask(task({ id: 'new', startTime: '10:30', estimateMin: 45 }));
     expect((await repo.listTasks()).find((t) => t.id === 'new')).toMatchObject({ startTime: '10:30', estimateMin: 45 });
-    expect(db.prepare('pragma user_version').get()).toEqual({ user_version: 3 });
+    expect(db.prepare('pragma user_version').get()).toEqual({ user_version: 4 });
   });
 });
