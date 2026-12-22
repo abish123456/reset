@@ -18,10 +18,10 @@ import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { MoneyScreen } from './src/screens/MoneyScreen';
 import { PauseScreen } from './src/screens/PauseScreen';
+import { InsightsScreen } from './src/screens/InsightsScreen';
 import { ExportScreen } from './src/screens/ExportScreen';
 import { FreshStartScreen } from './src/screens/FreshStartScreen';
 import { WeeklyResetScreen } from './src/screens/WeeklyResetScreen';
-import { Placeholder } from './src/screens/Placeholder';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TasksScreen } from './src/screens/TasksScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
@@ -152,7 +152,7 @@ function Shell() {
         {tab === 'home' && tasksOpen && <TasksScreen initialView={tasksView} onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
         {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onWeekly={() => setWeeklyOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setNotifView('inbox'); }} />}
         {tab === 'today' && <TodayScreen onPlan={setPlanId} onReviewTomorrow={() => { setTasksView('tomorrow'); setTasksOpen(true); setTab('home'); }} />}
-        {tab === 'insights' && <Placeholder overline="Patterns, not verdicts" title="Insights" note="Insights need a few days of data first. They arrive in M2." />}
+        {tab === 'insights' && <InsightsScreen onWeekly={() => setWeeklyOpen(true)} />}
         {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} onExport={() => setExportOpen(true)} />}
       </View>
       <TabBar active={tab} onChange={goTab} onAdd={() => setAdding(true)} />

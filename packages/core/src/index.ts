@@ -14,3 +14,4 @@ export * from './notifications';
 export * from './money';
 export * from './weekly';
 export * from './exportData';
+export * from './insights';

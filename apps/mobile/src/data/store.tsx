@@ -125,6 +125,8 @@ interface Store {
   /** Park every open task (nothing is deleted) and clear missed marks. Returns how many were parked. */
   startFresh(): Promise<number>;
   dismissFreshStart(): void;
+  /** Every closed day (Daily Reset record), read from storage. Insights uses it for energy patterns. */
+  loadDayRecords(): Promise<DayRecord[]>;
   /** Save everything as one JSON backup, or one table as a CSV. Returns a short message for the screen. */
   exportData(kind: 'backup' | CsvKind): Promise<string>;
 }
@@ -453,6 +455,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       dismissFreshStart() {
         setFreshStartDays(null);
+      },
+      async loadDayRecords() {
+        const all = await repo.current!.listSettings();
+        return Object.entries(all)
+          .filter(([k, v]) => k.startsWith('reset:') && typeof v === 'object' && v !== null && 'day' in v)
+          .map(([, v]) => v as DayRecord);
       },
       async exportData(kind) {
         // Read straight from storage, so the file holds what is saved and not just what is on screen.
