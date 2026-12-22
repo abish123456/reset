@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { AlarmSheet } from '../components/AlarmSheet';
 import { BackButton, Button, Card, Icon, Overline, Pills, ScreenTitle, type IconName } from '../components/ui';
+import { canFillScreen, canRing, openFullScreenSettings } from '../data/notify';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
@@ -155,7 +156,17 @@ function MyAlarms() {
       )}
       <Button icon="plus" label="New alarm" onPress={() => setSheet({ alarm: null })} />
       {!store.notifSettings.enabled ? <Text style={st.small}>Notifications are off, so alarms will not sound.</Text> : null}
-      <Text style={st.small}>These are loud notifications with sound and vibration, not yet a full-screen alarm that keeps ringing. For waking up, also use your clock app. Open RE:SET at least once a week so they stay scheduled.</Text>
+      {canFillScreen() ? null : (
+        <Card tone="warn">
+          <Text style={st.small}>This phone will not let an alarm fill the screen. It still rings, with its buttons on the notification.</Text>
+          <Button kind="soft" label="Allow full-screen alarms" onPress={openFullScreenSettings} />
+        </Card>
+      )}
+      <Text style={st.small}>
+        {canRing
+          ? 'Alarms ring and vibrate until you press Done, Snooze or Skip, for up to 5 minutes. Open RE:SET at least once a week so they stay scheduled.'
+          : 'These are notifications with sound and vibration, not an alarm that keeps ringing. For waking up, also use your clock app. Open RE:SET at least once a week so they stay scheduled.'}
+      </Text>
       {sheet ? <AlarmSheet alarm={sheet.alarm} onClose={() => setSheet(null)} /> : null}
     </>
   );

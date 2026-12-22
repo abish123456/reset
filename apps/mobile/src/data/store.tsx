@@ -91,7 +91,7 @@ interface Store {
   /** Reminders and alarms still to come, soonest first. */
   upcoming: PlannedNotification[];
   /** Confirm, snooze or skip a reminder: the one place every module's answers go through. */
-  answer(item: PlannedNotification, action: Answer, minutes?: number): Promise<void>;
+  answer(item: PlannedNotification, action: Answer, minutes?: number, at?: string): Promise<void>;
   /** The task "What now" suggests, honouring "Show another". */
   whatNow: Task | null;
   missed: Task[];
@@ -536,7 +536,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const plan = planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]);
       setUpcoming(plan);
       const scheduled = deliverable ? plan : [];
-      await notify.applyPlan(scheduled);
+      await notify.applyPlan(scheduled, notifSettings.snoozeMin);
       await r.setSetting('notif.plan', scheduled);
     };
     chain.current = chain.current.then(run).catch(() => {});
@@ -569,15 +569,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await repo.current!.setSetting(sleepKey(wakeDay), night);
       setNights((n) => ({ ...n, [wakeDay]: night }));
     };
-    const wakeUp = async () => {
+    const wakeUpAt = async (now: Date) => {
       const bedAt = (await repo.current!.getSetting<string>('sleep.inBed')) ?? null;
-      const now = new Date();
       await repo.current!.setSetting('sleep.inBed', null);
       setInBedSince(null);
       if (!bedAt || !isNight(new Date(bedAt), now)) return false;
       await keepNight(localDay(now), { bedAt, wakeAt: now.toISOString() });
       return true;
     };
+    const wakeUp = () => wakeUpAt(new Date());
     const putOfficeDay = async (day: string, record: OfficeDay | null) => {
       const next = { ...officeRef.current };
       if (record) next[day] = record; else delete next[day];
@@ -617,15 +617,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSnoozes(next);
       await repo.current!.setSetting('notif.snoozes', next);
     };
-    const answer = async (item: PlannedNotification, action: Answer, minutes?: number) => {
+    const answer = async (item: PlannedNotification, action: Answer, minutes?: number, at?: string) => {
       const r = repo.current!;
       const now = new Date();
+      // The alarm screen may have been answered a while before the app hears of it.
+      const when = at ? new Date(at) : now;
       // Answered once: it is not sent again.
       answeredRef.current = [...answeredRef.current.filter((x) => x !== answeredId(item)), answeredId(item)].slice(-200);
       setAnswered(answeredRef.current);
       await r.setSetting('notif.answered', answeredRef.current);
       const others = snoozesRef.current.filter((s) => s.key !== item.key && Date.parse(s.at) > now.getTime());
-      await saveSnoozes(action === 'snooze' ? [...others, snoozeAgain(item, now, minutes ?? item.snoozeMin ?? notifSettings.snoozeMin)] : others);
+      await saveSnoozes(action === 'snooze' ? [...others, snoozeAgain(item, when, minutes ?? item.snoozeMin ?? notifSettings.snoozeMin)] : others);
       if (inboxRef.current.some((i) => i.id === inboxId(item) && i.unread)) {
         inboxRef.current = markRead(inboxRef.current, inboxId(item));
         setInbox(inboxRef.current);
@@ -635,7 +637,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (action !== 'confirm') return;
       if (item.kind === 'water') await addWater();
       else if (item.kind === 'bedtime') await goToBed();
-      else if (item.kind === 'wake') await wakeUp();
+      else if (item.kind === 'wake') await wakeUpAt(when);
       else if (item.kind === 'office-in') await tap('in');
       else if (item.kind === 'office-out') await tap('out');
       else if (item.taskId) {

@@ -71,11 +71,16 @@ function Shell() {
   const handled = useRef(new Set<string>());
   useEffect(() => {
     if (!store.ready) return;
-    return onResponse((r) => {
+    return onResponse(async (r) => {
       if (handled.current.has(r.id)) return;
       handled.current.add(r.id);
       const st = storeRef.current;
       const { item, action } = r;
+      // Pressed on the alarm screen: just record it.
+      if (r.quiet) {
+        if (action !== 'open') await st.answer(item, action, r.minutes, r.at);
+        return;
+      }
       const place = item.kind === 'water' ? 'water' : item.kind === 'bedtime' || item.kind === 'wake' ? 'sleep' : null;
       const office = item.kind === 'office-in' || item.kind === 'office-out';
       if (action !== 'open') void st.answer(item, action);
