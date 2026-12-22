@@ -63,7 +63,7 @@ export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: str
         right={
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.cap}>Planned {formatDuration(view.plannedMin)}</Text>
-            <Text style={s.strong}>{view.plannedDone} of {view.plannedCount} done</Text>
+            <Text style={s.strong}>{view.dayDone} of {view.dayTotal} done</Text>
           </View>
         }
       />

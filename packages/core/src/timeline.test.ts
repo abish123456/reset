@@ -59,6 +59,25 @@ describe('plan vs reality', () => {
     expect(v.plannedDone).toBe(1);
   });
 
+  it('the day count includes finished tasks that never had a time', () => {
+    const v = buildToday([
+      task({ id: 'a', dueDate: today, status: 'done', completedAt: at(14, 2) }), // done, no time
+      task({ id: 'b', dueDate: today, startTime: '14:45', estimateMin: 10 }), // planned, open
+      task({ id: 'c', dueDate: today }), // waiting for a time
+      task({ id: 'd', dueDate: '2026-12-23' }), // tomorrow: not counted
+      task({ id: 'e', parked: true, dueDate: today }), // parked: not counted
+    ], [], today);
+    expect(v.plannedCount).toBe(1);
+    expect(v.dayTotal).toBe(3);
+    expect(v.dayDone).toBe(1);
+  });
+
+  it('a task that is planned and done is counted once', () => {
+    const v = buildToday([task({ id: 'a', dueDate: today, startTime: '09:30', status: 'done', completedAt: at(10, 0) })], [], today);
+    expect(v.dayTotal).toBe(1);
+    expect(v.dayDone).toBe(1);
+  });
+
   it('tracked time sets the length of the recorded block', () => {
     const v = buildToday([task({ id: 'a', status: 'done', completedAt: at(11, 0), workedSec: 40 * 60 })], [], today);
     expect(v.recorded[0]).toMatchObject({ startMin: 11 * 60 - 40, endMin: 11 * 60 });

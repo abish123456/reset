@@ -55,6 +55,10 @@ export interface TodayView {
   plannedCount: number;
   /** Planned tasks that are done. */
   plannedDone: number;
+  /** Everything that belongs to today, with or without a time: finished today, planned, or still waiting for a time. */
+  dayTotal: number;
+  /** Of those, the ones finished today. */
+  dayDone: number;
 }
 
 const minutesOf = (iso: string) => {
@@ -110,12 +114,16 @@ export function buildToday(tasks: Task[], skips: SkipRecord[], today: string): T
   const windowEnd = Math.min(24 * 60, Math.max(18 * 60, ...all.map((b) => Math.ceil(b.endMin / 60) * 60)));
 
   const plannedTaskIds = new Set(planned.map((b) => b.taskId));
+  const unscheduled = tasks.filter((t) => t.status !== 'done' && !t.parked && !t.startTime && (t.dueDate === null || t.dueDate <= today));
+  const dayIds = new Set<string>([...plannedTaskIds, ...unscheduled.map((t) => t.id), ...tasks.filter((t) => doneToday(t, today)).map((t) => t.id)]);
   return {
     planned, recorded, windowStart, windowEnd,
-    unscheduled: tasks.filter((t) => t.status !== 'done' && !t.parked && !t.startTime && (t.dueDate === null || t.dueDate <= today)),
+    unscheduled,
     plannedMin: planned.reduce((n, b) => n + (b.endMin - b.startMin), 0),
     plannedCount: planned.length,
     plannedDone: tasks.filter((t) => plannedTaskIds.has(t.id) && doneToday(t, today)).length,
+    dayTotal: dayIds.size,
+    dayDone: tasks.filter((t) => doneToday(t, today)).length,
   };
 }
 
