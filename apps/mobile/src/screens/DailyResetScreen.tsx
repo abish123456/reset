@@ -1,4 +1,4 @@
-import { LATER_DAYS, LEFTOVER_CHOICES, leftovers, suggestPriorities, type LeftoverChoice } from '@reset/core';
+import { LATER_DAYS, LEFTOVER_CHOICES, inr, leftovers, suggestPriorities, type LeftoverChoice } from '@reset/core';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Icon, Overline } from '../components/ui';
@@ -65,6 +65,10 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
             <View style={s.rowBetween}>
               <Text style={s.sub}>Water</Text>
               <Text style={s.value}>{store.water} of {WATER_GOAL} glasses</Text>
+            </View>
+            <View style={s.rowBetween}>
+              <Text style={s.sub}>Spent</Text>
+              <Text style={s.value}>{inr(store.spentToday)} of {inr(store.money.dailyLimit)}</Text>
             </View>
           </Card>
 

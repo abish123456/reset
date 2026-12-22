@@ -7,7 +7,7 @@ import { Button, Chip, Icon, Overline, type IconName } from './ui';
 
 const LABEL = { expense: 'Looks like an expense', task: 'Looks like a task', water: 'Looks like water', activity: 'Log an activity', reading: 'Log reading', note: 'Save to inbox' } as const;
 
-/** What can be saved today. Expenses, activities and reading arrive with Money in M2. */
+/** What can be saved today. Activities and reading arrive later. */
 const TYPES: Array<{ kind: QuickAddKind; icon: IconName; label: string }> = [
   { kind: 'task', icon: 'check-circle', label: 'Task' },
   { kind: 'water', icon: 'droplet', label: 'Water' },
@@ -21,12 +21,13 @@ export function QuickAddSheet({ visible, onClose }: { visible: boolean; onClose:
   const [big, setBig] = useState(false);
   const [essential, setEssential] = useState(false);
   const parsed = parseQuickAdd(text, forced, store.today);
-  const canSave = parsed.kind === 'task' ? !!parsed.title : parsed.kind === 'water';
+  const canSave = parsed.kind === 'task' ? !!parsed.title : parsed.kind === 'water' ? true : parsed.kind === 'expense' ? !!parsed.expense : false;
 
   const close = () => { setText(''); setForced(undefined); setBig(false); setEssential(false); onClose(); };
   const save = async () => {
     if (!canSave) return;
     if (parsed.kind === 'water') await store.addWater(parsed.glasses);
+    else if (parsed.kind === 'expense' && parsed.expense) await store.addExpense(parsed.expense);
     else if (parsed.kind === 'task') await store.addTask({ title: parsed.title, big, essential, estimateMin: parsed.estimateMin, dueDate: parsed.dueDate ?? store.today });
     close();
   };
@@ -62,7 +63,7 @@ export function QuickAddSheet({ visible, onClose }: { visible: boolean; onClose:
                 {parsed.kind === 'water' ? <Chip tone="ok" label={`${parsed.glasses} ${parsed.glasses === 1 ? 'glass' : 'glasses'}`} /> : null}
                 {parsed.kind === 'expense' && parsed.expense ? <><Chip tone="ok" label={`₹${parsed.expense.amount}`} /><Chip label={parsed.expense.category} /><Chip label={parsed.expense.pay} /></> : null}
               </View>
-              {parsed.kind === 'expense' ? <Text style={s.note}>Money arrives in M2, so expenses can't be saved yet. Not an expense? Pick Task or Water below.</Text> : null}
+              {parsed.kind === 'expense' && !parsed.expense ? <Text style={s.note}>Add an amount, like “chai 20”. Not an expense? Pick Task or Water below.</Text> : null}
             </View>
           ) : null}
 

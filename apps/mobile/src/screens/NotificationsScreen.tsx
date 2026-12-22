@@ -5,7 +5,7 @@ import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
 const ICON: Record<InboxItem['kind'], IconName> = {
-  reminder: 'bell', 'follow-up': 'bell', 'last-nudge': 'bell', ritual: 'moon', missed: 'alert-circle', test: 'bell',
+  reminder: 'bell', 'follow-up': 'bell', 'last-nudge': 'bell', ritual: 'moon', missed: 'alert-circle', test: 'bell', pause: 'shopping-bag',
 };
 
 export function NotificationsScreen({ onBack, onSettings, onOpen }: { onBack: () => void; onSettings: () => void; onOpen: (item: InboxItem) => void }) {

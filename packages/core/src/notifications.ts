@@ -1,10 +1,10 @@
 import { addDays, localDay } from './dates';
 import { planLadder } from './escalation';
-import { DEFAULT_NOTIFICATION_SETTINGS, type Id, type NotificationSettings, type Task } from './types';
+import { DEFAULT_NOTIFICATION_SETTINGS, type Id, type NotificationSettings, type PurchasePause, type Task } from './types';
 
-export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test';
+export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause';
 /** Where tapping an inbox item should take you. */
-export type NotifTarget = 'today' | 'reset' | 'none';
+export type NotifTarget = 'today' | 'reset' | 'money' | 'none';
 
 /** One notification we have asked the phone to show at a given time. */
 export interface PlannedNotification {
@@ -144,6 +144,21 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
   return out.sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key)).slice(0, MAX_SCHEDULED);
 }
 
+/** One reminder per waiting Purchase Pause, for when its 24 hours are up (held back by quiet hours like the rest). */
+export function pauseReminders(pauses: PurchasePause[], ctx: PlanContext): PlannedNotification[] {
+  if (!ctx.settings.enabled || !ctx.settings.purchasePause) return [];
+  return pauses
+    .filter((p) => p.status === 'waiting')
+    .map((p) => ({
+      key: `pause:${p.id}`,
+      at: deliveryTime(new Date(p.endsAt), ctx).toISOString(),
+      kind: 'pause' as const,
+      taskId: null,
+      title: 'Cooling off is over',
+      body: `Still want ${p.title}? Decide when you are ready.`,
+    }));
+}
+
 /** A "remind me again in 10 minutes" for one task. */
 export function snoozeNotification(task: Task, now: Date, min = SNOOZE_MIN): PlannedNotification {
   const at = new Date(now.getTime() + min * 60_000);
@@ -175,7 +190,7 @@ export function flushDue(inbox: InboxItem[], plan: PlannedNotification[], now: D
   const fresh = due.filter((p) => !inbox.some((i) => i.id === p.key));
   if (fresh.length === 0) return { inbox, waiting, changed: false };
   const items: InboxItem[] = fresh.map((p) => ({
-    id: p.key, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go: p.kind === 'ritual' ? 'reset' : 'today',
+    id: p.key, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go: p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : 'today',
   }));
   return { inbox: [...inbox, ...items].sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_INBOX), waiting, changed: true };
 }

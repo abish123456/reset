@@ -17,7 +17,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Home: What now, Big 3, missed card, water tile, Bad Day Mode. Review button on the missed card done. Still to do: Focus and Spent tiles (need M2), notification bell
 - [x] M  Today: plan vs reality timeline. Tasks get a start time and length (Plan it); finished tasks are drawn ending when ticked off, their length shows once time tracking exists (M2 Focus)
 - [x] M  Tasks: add, complete, tomorrow, park (opens from Home "See all tasks"; the Today tab is still a placeholder)
-- [x] S  Quick add sheet with live parsing: days ("tomorrow", "friday"), estimates ("90 min"), glasses of water, type override. Expenses wait for M2 Money
+- [x] S  Quick add sheet with live parsing: days ("tomorrow", "friday"), estimates ("90 min"), glasses of water, type override. Saves "chai 20" as an expense
 - [x] M  Why skip one-tap reasons (seven reasons, smallest version or move to tomorrow)
 - [x] M  Daily Reset (2 steps) and Day closed. Reschedule is a fixed "In 3 days" for now (no date picker yet); Drop is a soft delete
 - [x] M  Local notifications: reminder ladder (+10, +30), quiet hours, leave days (today/tomorrow), Daily Reset nudge at 21:00, held during focus, essentials only on a bad day, tasks marked missed quietly once the ladder has passed, action buttons Done / Snooze 10 / Skip. Built and tested in the browser (inbox only); NOT yet tried on a real phone. Not scheduled yet: Weekly Reset and Purchase Pause (features not built)
@@ -25,7 +25,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] S  Notification inbox (bell on Home, unread badge, grouped by day) and notification settings. A test reminder button is on the settings screen
 
 ## M2. Money, focus, privacy
-- [ ] M  Money: expenses, weekly total, Purchase Pause timer
+- [x] M  Money: add and delete expenses, daily and weekly limits (amber from 85%, never red), by-category totals, optional savings goal. Purchase Pause: 24-hour cooling-off, Need/Want/Impulse tag, budget check, skip / move to goal / buy (buy unlocks after the wait), "kept this month", reminder when the time is up (inbox on web, real notification on phones - not tried on a phone yet). Home Spent tile and Daily Reset show today's spend. Browser-tested
 - [x] M  Focus: Just start 5-minute session (pause, keep going, park a thought), session history and parked thoughts. Running session is saved so it survives closing the app. Time counts towards the task (feeds Today lane lengths). Still to do: Focus tile on Daily Reset, held reminders (needs notifications)
 - [ ] M  Weekly Reset and Fresh Start
 - [ ] M  Insights with sample sizes ("pattern, not cause")

@@ -1,4 +1,4 @@
-import type { FocusSession, ParkedThought, SkipRecord, Task } from './types';
+import type { Expense, FocusSession, ParkedThought, PurchasePause, SkipRecord, Task } from './types';
 
 /**
  * Storage the apps talk to. The device is the source of truth (offline first).
@@ -19,6 +19,11 @@ export interface Repo {
   saveThought(thought: ParkedThought): Promise<void>;
   listThoughts(): Promise<ParkedThought[]>;
   deleteThought(id: string, now: Date): Promise<void>;
+  saveExpense(expense: Expense): Promise<void>;
+  listExpenses(): Promise<Expense[]>;
+  deleteExpense(id: string, now: Date): Promise<void>;
+  savePause(pause: PurchasePause): Promise<void>;
+  listPauses(): Promise<PurchasePause[]>;
   getSetting<T>(key: string): Promise<T | null>;
   setSetting<T>(key: string, value: T): Promise<void>;
 }
@@ -34,6 +39,8 @@ interface Snapshot {
   skips?: SkipRecord[];
   focus?: FocusSession[];
   thoughts?: ParkedThought[];
+  expenses?: Expense[];
+  pauses?: PurchasePause[];
   settings: Record<string, unknown>;
 }
 
@@ -43,8 +50,10 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
   let skips: SkipRecord[] = [];
   let focus: FocusSession[] = [];
   let thoughts: ParkedThought[] = [];
+  let expenses: Expense[] = [];
+  let pauses: PurchasePause[] = [];
   let settings: Record<string, unknown> = {};
-  const flush = () => persistence?.save(JSON.stringify({ tasks, skips, focus, thoughts, settings } satisfies Snapshot));
+  const flush = () => persistence?.save(JSON.stringify({ tasks, skips, focus, thoughts, expenses, pauses, settings } satisfies Snapshot));
   return {
     async init() {
       const raw = persistence?.load();
@@ -56,6 +65,8 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
           skips = snap.skips ?? [];
           focus = snap.focus ?? [];
           thoughts = snap.thoughts ?? [];
+          expenses = snap.expenses ?? [];
+          pauses = snap.pauses ?? [];
           settings = snap.settings ?? {};
         } catch {
           /* a corrupt snapshot starts fresh rather than crashing the app */
@@ -102,6 +113,28 @@ export function createMemoryRepo(persistence?: Persistence): Repo {
       thoughts = thoughts.filter((x) => x.id !== id);
       flush();
     },
+    async saveExpense(e) {
+      const i = expenses.findIndex((x) => x.id === e.id);
+      if (i >= 0) expenses[i] = { ...e };
+      else expenses.push({ ...e });
+      flush();
+    },
+    async listExpenses() {
+      return expenses.map((x) => ({ ...x }));
+    },
+    async deleteExpense(id) {
+      expenses = expenses.filter((x) => x.id !== id);
+      flush();
+    },
+    async savePause(p) {
+      const i = pauses.findIndex((x) => x.id === p.id);
+      if (i >= 0) pauses[i] = { ...p };
+      else pauses.push({ ...p });
+      flush();
+    },
+    async listPauses() {
+      return pauses.map((x) => ({ ...x }));
+    },
     async getSetting<T>(key: string) {
       return key in settings ? (settings[key] as T) : null;
     },
@@ -119,7 +152,7 @@ export interface SqlDriver {
   all<T>(sql: string, params?: ReadonlyArray<string | number | null>): Promise<T[]>;
 }
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export const SCHEMA_V1 = `
 create table if not exists tasks (
@@ -182,6 +215,33 @@ create table if not exists parked_thoughts (
 );
 `;
 
+/** v5: expenses and Purchase Pauses. */
+export const SCHEMA_V5 = `
+create table if not exists expenses (
+  id text primary key not null,
+  title text not null,
+  category text not null,
+  pay text not null,
+  amount real not null,
+  day text not null,
+  created_at text not null,
+  updated_at text not null,
+  deleted_at text
+);
+create index if not exists expenses_day on expenses (day);
+create table if not exists purchase_pauses (
+  id text primary key not null,
+  title text not null,
+  amount real not null,
+  tag text not null,
+  created_at text not null,
+  ends_at text not null,
+  status text not null default 'waiting',
+  decided_at text,
+  updated_at text not null
+);
+`;
+
 interface TaskRow {
   id: string; title: string; project_id: string | null; status: Task['status'];
   big: number; essential: number; done_minimum: number; estimate_min: number | null; minimum_version: string | null;
@@ -221,6 +281,11 @@ export function createSqlRepo(db: SqlDriver): Repo {
       if (version < 4) {
         await db.exec(SCHEMA_V4);
         await db.exec('pragma user_version = 4');
+        version = 4;
+      }
+      if (version < 5) {
+        await db.exec(SCHEMA_V5);
+        await db.exec('pragma user_version = 5');
       }
     },
     async listTasks() {
@@ -271,6 +336,37 @@ export function createSqlRepo(db: SqlDriver): Repo {
     },
     async deleteThought(id, now) {
       await db.run('update parked_thoughts set deleted_at = ? where id = ?', [now.toISOString(), id]);
+    },
+    async saveExpense(e) {
+      await db.run(
+        `insert into expenses (id, title, category, pay, amount, day, created_at, updated_at, deleted_at) values (?, ?, ?, ?, ?, ?, ?, ?, null)
+         on conflict(id) do update set title = excluded.title, category = excluded.category, pay = excluded.pay, amount = excluded.amount,
+           day = excluded.day, updated_at = excluded.updated_at, deleted_at = null`,
+        [e.id, e.title, e.category, e.pay, e.amount, e.day, e.createdAt, e.createdAt],
+      );
+    },
+    async listExpenses() {
+      const rows = await db.all<{ id: string; title: string; category: Expense['category']; pay: Expense['pay']; amount: number; day: string; created_at: string }>(
+        'select id, title, category, pay, amount, day, created_at from expenses where deleted_at is null order by created_at, id',
+      );
+      return rows.map((r) => ({ id: r.id, title: r.title, category: r.category, pay: r.pay, amount: r.amount, day: r.day, createdAt: r.created_at }));
+    },
+    async deleteExpense(id, now) {
+      const iso = now.toISOString();
+      await db.run('update expenses set deleted_at = ?, updated_at = ? where id = ?', [iso, iso, id]);
+    },
+    async savePause(p) {
+      await db.run(
+        `insert into purchase_pauses (id, title, amount, tag, created_at, ends_at, status, decided_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         on conflict(id) do update set tag = excluded.tag, status = excluded.status, decided_at = excluded.decided_at, updated_at = excluded.updated_at`,
+        [p.id, p.title, p.amount, p.tag, p.createdAt, p.endsAt, p.status, p.decidedAt, p.decidedAt ?? p.createdAt],
+      );
+    },
+    async listPauses() {
+      const rows = await db.all<{ id: string; title: string; amount: number; tag: PurchasePause['tag']; created_at: string; ends_at: string; status: PurchasePause['status']; decided_at: string | null }>(
+        'select id, title, amount, tag, created_at, ends_at, status, decided_at from purchase_pauses order by created_at, id',
+      );
+      return rows.map((r) => ({ id: r.id, title: r.title, amount: r.amount, tag: r.tag, createdAt: r.created_at, endsAt: r.ends_at, status: r.status, decidedAt: r.decided_at }));
     },
     async getSetting<T>(key: string) {
       const [row] = await db.all<{ value: string }>('select value from settings where key = ?', [key]);

@@ -1,4 +1,4 @@
-import { FOCUS_GOAL_MIN, bigThree, daysBetween, essentials, focusLabel, greeting, longDate, type Task } from '@reset/core';
+import { FOCUS_GOAL_MIN, bigThree, daysBetween, essentials, focusLabel, greeting, inr, longDate, type Task } from '@reset/core';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { WATER_GOAL, useStore } from '../data/store';
@@ -14,7 +14,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onNotifications }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onNotifications: () => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onNotifications }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onNotifications: () => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -128,7 +128,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onNoti
         <Pressable style={s.tile} onPress={onFocus} accessibilityRole="button" accessibilityLabel={`Focus ${focusLabel(store.focusToday)} of ${focusLabel(FOCUS_GOAL_MIN)}. Open Focus`}>
           <Text style={s.small}>Focus</Text><Text style={s.tileValue}>{focusLabel(store.focusToday)}</Text><Text style={s.small}>of {focusLabel(FOCUS_GOAL_MIN)}</Text>
         </Pressable>
-        <View style={s.tile}><Text style={s.small}>Spent</Text><Text style={s.tileValue}>₹0</Text><Text style={s.small}>of ₹1,000</Text></View>
+        <Pressable style={s.tile} onPress={onMoney} accessibilityRole="button" accessibilityLabel={`Spent ${inr(store.spentToday)} of ${inr(store.money.dailyLimit)} today. Open Money`}><Text style={s.small}>Spent</Text><Text style={s.tileValue}>{inr(store.spentToday)}</Text><Text style={s.small}>of {inr(store.money.dailyLimit)}</Text></Pressable>
       </View>
 
       <Card style={s.rowBetween}>

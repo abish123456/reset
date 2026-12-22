@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_NOTIFICATION_SETTINGS, clockLabel, deliveryTime, flushDue, groupInbox, markAllRead, markRead, mergeSettings, overdueIds,
-  planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, type InboxItem, type NotificationSettings, type PlanContext, type Task,
+  pauseReminders, planNotifications, snoozeNotification, startPause, unreadCount, upsertMissedSummary, type InboxItem, type NotificationSettings, type PlanContext, type Task,
 } from './index';
 
 const task = (o: Partial<Task> & { id: string }): Task => ({
@@ -173,5 +173,29 @@ describe('settings', () => {
   it('fills in defaults for missing or old saved values', () => {
     expect(mergeSettings(null)).toEqual(DEFAULT_NOTIFICATION_SETTINGS);
     expect(mergeSettings({ maxPerActivity: 2 })).toMatchObject({ maxPerActivity: 2, quietFrom: '22:30' });
+  });
+});
+
+describe('pauseReminders', () => {
+  const waiting = startPause({ title: 'Headphones', amount: 4999, tag: 'Want' }, at(9, 15), 'p1');
+  it('reminds when the cooling-off ends, and only for waiting pauses', () => {
+    const out = pauseReminders([waiting, { ...waiting, id: 'p2', status: 'skipped' }], ctx());
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ key: 'pause:p1', kind: 'pause', taskId: null });
+    expect(new Date(out[0]!.at).getTime()).toBe(at(9, 15, 23).getTime());
+    expect(out[0]!.body).toContain('Headphones');
+  });
+  it('waits for quiet hours to end', () => {
+    const late = startPause({ title: 'Shoes', amount: 1000, tag: 'Want' }, at(23, 0), 'p3'); // ends 23:00 next day, in quiet hours
+    expect(new Date(pauseReminders([late], ctx())[0]!.at).getTime()).toBe(at(7, 0, 24).getTime());
+  });
+  it('is silent when notifications or the Purchase Pause switch are off', () => {
+    expect(pauseReminders([waiting], ctx({ settings: settings({ enabled: false }) }))).toEqual([]);
+    expect(pauseReminders([waiting], ctx({ settings: settings({ purchasePause: false }) }))).toEqual([]);
+  });
+  it('lands in the inbox with a Money target', () => {
+    const plan = pauseReminders([waiting], ctx());
+    const r = flushDue([], plan, at(10, 0, 23));
+    expect(r.inbox[0]).toMatchObject({ id: 'pause:p1', go: 'money', unread: true });
   });
 });

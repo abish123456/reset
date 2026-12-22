@@ -137,7 +137,7 @@ describe('sql repo', () => {
     db.exec(SCHEMA_V1); db.exec(SCHEMA_V2); db.exec(SCHEMA_V3); db.exec('pragma user_version = 3');
     const repo = createSqlRepo(sqliteDriver(db));
     await repo.init();
-    expect((db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(4);
+    expect((db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(5);
     await repo.addFocusSession(session);
     expect(await repo.listFocusSessions()).toHaveLength(1);
   });

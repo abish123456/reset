@@ -16,6 +16,8 @@ import { FocusSessionScreen } from './src/screens/FocusSessionScreen';
 import { NotificationSettingsScreen } from './src/screens/NotificationSettingsScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { MoneyScreen } from './src/screens/MoneyScreen';
+import { PauseScreen } from './src/screens/PauseScreen';
 import { Placeholder } from './src/screens/Placeholder';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { TasksScreen } from './src/screens/TasksScreen';
@@ -34,6 +36,8 @@ function Shell() {
   const [focusOpen, setFocusOpen] = useState(false);
   const [notifView, setNotifView] = useState<'inbox' | 'settings' | null>(null);
   const [notifFrom, setNotifFrom] = useState<'inbox' | 'settings'>('inbox');
+  const [moneyOpen, setMoneyOpen] = useState(false);
+  const [pauseId, setPauseId] = useState<string | null>(null);
   const [focusNote, setFocusNote] = useState<string | null>(null);
   const [tasksView, setTasksView] = useState<TaskView>('today');
   const goTab = (k: TabKey) => { setTasksOpen(false); setTab(k); };
@@ -59,6 +63,7 @@ function Shell() {
   const openItem = (item: InboxItem) => {
     void store.markNotifRead(item.id);
     if (item.go === 'reset') { setNotifView(null); setResetOpen(true); }
+    else if (item.go === 'money') { setNotifView(null); setPauseId(null); setMoneyOpen(true); }
     else if (item.go === 'today') { setNotifView(null); goTab('today'); }
   };
 
@@ -96,6 +101,13 @@ function Shell() {
       </SafeAreaView>
     );
   }
+  if (moneyOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        {pauseId ? <PauseScreen id={pauseId} onBack={() => setPauseId(null)} /> : <MoneyScreen onBack={() => setMoneyOpen(false)} onOpenPause={setPauseId} />}
+      </SafeAreaView>
+    );
+  }
   if (resetOpen) {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
@@ -107,7 +119,7 @@ function Shell() {
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={{ flex: 1 }}>
         {tab === 'home' && tasksOpen && <TasksScreen initialView={tasksView} onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
-        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setNotifView('inbox'); }} />}
+        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setNotifView('inbox'); }} />}
         {tab === 'today' && <TodayScreen onPlan={setPlanId} onReviewTomorrow={() => { setTasksView('tomorrow'); setTasksOpen(true); setTab('home'); }} />}
         {tab === 'insights' && <Placeholder overline="Patterns, not verdicts" title="Insights" note="Insights need a few days of data first. They arrive in M2." />}
         {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} />}

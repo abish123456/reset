@@ -39,8 +39,10 @@ export interface Project {
 
 export type AttendanceStatus = 'office' | 'wfh' | 'leave' | 'half-day';
 
-export type ExpenseCategory = 'Food and drink' | 'Transport' | 'Groceries' | 'Other';
-export type PayMethod = 'Cash' | 'UPI' | 'Card';
+export const EXPENSE_CATEGORIES = ['Food and drink', 'Transport', 'Groceries', 'Shopping', 'Bills', 'Health', 'Fun', 'Other'] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+export const PAY_METHODS = ['Cash', 'UPI', 'Card'] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
 
 export interface Expense {
   id: Id;
@@ -48,8 +50,35 @@ export interface Expense {
   category: ExpenseCategory;
   pay: PayMethod;
   amount: number;
-  date: string; // YYYY-MM-DD
+  day: string; // YYYY-MM-DD
+  createdAt: string; // ISO
 }
+
+export type PauseTag = 'Need' | 'Want' | 'Impulse';
+export type PauseStatus = 'waiting' | 'skipped' | 'saved' | 'bought';
+
+/** A purchase put on hold for 24 hours so the decision is made with a clear head. */
+export interface PurchasePause {
+  id: Id;
+  title: string;
+  amount: number;
+  tag: PauseTag;
+  createdAt: string; // ISO
+  endsAt: string; // ISO, when the cooling-off is over
+  status: PauseStatus;
+  decidedAt: string | null;
+}
+
+/** Limits and the optional savings goal. All amounts are whole rupees. */
+export interface MoneySettings {
+  dailyLimit: number;
+  weeklyLimit: number;
+  goalName: string;
+  goalTarget: number;
+  goalSaved: number;
+}
+
+export const DEFAULT_MONEY_SETTINGS: MoneySettings = { dailyLimit: 1000, weeklyLimit: 6000, goalName: '', goalTarget: 0, goalSaved: 0 };
 
 export interface NotificationSettings {
   enabled: boolean;

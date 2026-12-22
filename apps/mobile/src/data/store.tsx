@@ -1,6 +1,6 @@
 import {
-  applySkip, complete, extendRun, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
-  type CloseDayInput, type DayRecord, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
+  addToGoal, hasGoal, applySkip, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
+  type CloseDayInput, type DayRecord, type Expense, type ExpenseCategory, type MoneySettings, type PauseTag, type PayMethod, type PurchasePause, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
@@ -88,6 +88,23 @@ interface Store {
   sendTestNotification(): Promise<'sent' | 'inbox' | 'denied'>;
   /** Remind me about this task again in 10 minutes. */
   snoozeTask(id: string): Promise<void>;
+  expenses: Expense[];
+  spentToday: number;
+  spentWeek: number;
+  money: MoneySettings;
+  setMoney(patch: Partial<MoneySettings>): Promise<void>;
+  addExpense(input: { title: string; amount: number; category: ExpenseCategory; pay: PayMethod }): Promise<void>;
+  removeExpense(id: string): Promise<void>;
+  pauses: PurchasePause[];
+  /** Pauses still cooling off, soonest first. */
+  waitingPauses: PurchasePause[];
+  /** Money kept this month by skipping or saving paused purchases. */
+  keptThisMonth: number;
+  /** Put a purchase on hold for 24 hours. */
+  pausePurchase(input: { title: string; amount: number; tag: PauseTag }): Promise<void>;
+  setPauseTag(id: string, tag: PauseTag): Promise<void>;
+  /** "skip": keep the money. "save": move it to the savings goal. "buy": only after the cooling-off, and it becomes an expense. Returns false if it was not allowed. */
+  decidePause(id: string, choice: 'skip' | 'save' | 'buy'): Promise<boolean>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -111,6 +128,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [focusRun, setFocusRun] = useState<FocusRun | null>(null);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [thoughts, setThoughts] = useState<ParkedThought[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [pauses, setPauses] = useState<PurchasePause[]>([]);
+  const [money, setMoneyState] = useState<MoneySettings>(() => mergeMoneySettings(null));
   const [notifSettings, setNotifSettingsState] = useState<NotificationSettings>(() => mergeSettings(null));
   const [leaveDays, setLeaveDays] = useState<string[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
@@ -144,6 +164,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
         setFocusSessions(await r.listFocusSessions());
         setThoughts(await r.listThoughts());
+        setExpenses(await r.listExpenses());
+        setPauses(await r.listPauses());
+        setMoneyState(mergeMoneySettings(await r.getSetting<Partial<MoneySettings>>('money.settings')));
         setReady(true);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -194,14 +217,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const focusUntil = focusRun ? new Date(now.getTime() + leftSec(focusRun, now) * 1000) : null;
       const open = new Set(tasks.filter((t) => t.status !== 'done' && !t.parked).map((t) => t.id));
       const extras = snoozes.filter((s) => s.taskId && open.has(s.taskId));
-      const plan = deliverable ? planNotifications(tasks, { now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord }, extras) : [];
+      const planCtx = { now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord };
+      const plan = deliverable ? planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]) : [];
       await notify.applyPlan(plan);
       await r.setSetting('notif.plan', plan);
     };
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -369,13 +393,72 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.setSetting('notif.snoozes', next);
         setSnoozes(next);
       },
+      expenses, money, pauses,
+      spentToday: spentOn(expenses, today),
+      spentWeek: spentThisWeek(expenses, today),
+      waitingPauses: waitingPauses(pauses),
+      keptThisMonth: keptThisMonth(pauses, today),
+      async setMoney(patch) {
+        const next = { ...money, ...patch };
+        await repo.current!.setSetting('money.settings', next);
+        setMoneyState(next);
+      },
+      async addExpense(input) {
+        const title = input.title.trim();
+        if (!title || !(input.amount > 0)) return;
+        const e = newExpense({ ...input, title }, new Date(), Crypto.randomUUID());
+        await repo.current!.saveExpense(e);
+        setExpenses((xs) => [...xs, e]);
+      },
+      async removeExpense(id) {
+        await repo.current!.deleteExpense(id, new Date());
+        setExpenses((xs) => xs.filter((x) => x.id !== id));
+      },
+      async pausePurchase(input) {
+        if (!input.title.trim() || !(input.amount > 0)) return;
+        const p = startPause(input, new Date(), Crypto.randomUUID());
+        await repo.current!.savePause(p);
+        setPauses((ps) => [...ps, p]);
+        if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
+      async setPauseTag(id, tag) {
+        const p = pauses.find((x) => x.id === id);
+        if (!p) return;
+        const next = setPauseTag(p, tag);
+        await repo.current!.savePause(next);
+        setPauses((ps) => ps.map((x) => (x.id === id ? next : x)));
+      },
+      async decidePause(id, choice) {
+        const p = pauses.find((x) => x.id === id);
+        if (!p || p.status !== 'waiting') return false;
+        const now = new Date();
+        const r = repo.current!;
+        if (choice === 'buy') {
+          const out = buyPause(p, now, Crypto.randomUUID());
+          if (!out) return false;
+          await r.saveExpense(out.expense);
+          await r.savePause(out.pause);
+          setExpenses((xs) => [...xs, out.expense]);
+          setPauses((ps) => ps.map((x) => (x.id === id ? out.pause : x)));
+          return true;
+        }
+        if (choice === 'save') {
+          if (!hasGoal(money)) return false;
+          const goal = addToGoal(money, p.amount);
+          if (goal !== money) { await r.setSetting('money.settings', goal); setMoneyState(goal); }
+        }
+        const next = choice === 'skip' ? skipPause(p, now) : savePause(p, now);
+        await r.savePause(next);
+        setPauses((ps) => ps.map((x) => (x.id === id ? next : x)));
+        return true;
+      },
       async addWater(glasses = 1) {
         const next = Math.min(WATER_GOAL, water + Math.max(1, glasses));
         await repo.current!.setSetting(`water:${today}`, next);
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
