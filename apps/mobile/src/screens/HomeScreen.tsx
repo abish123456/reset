@@ -14,7 +14,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onNotifications }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onNotifications: () => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -23,7 +23,16 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus }: { on
 
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
-      <ScreenTitle overline={longDate(now)} title={`${greeting(now.getHours())}`} />
+      <ScreenTitle
+        overline={longDate(now)}
+        title={`${greeting(now.getHours())}`}
+        right={
+          <Pressable onPress={onNotifications} accessibilityRole="button" accessibilityLabel={store.unread ? `Notifications, ${store.unread} unread` : 'Notifications'} style={s.bell}>
+            <Icon name="bell" size={20} />
+            {store.unread > 0 ? <View style={s.badge}><Text style={s.badgeText}>{store.unread > 9 ? '9+' : store.unread}</Text></View> : null}
+          </Pressable>
+        }
+      />
 
       <View style={s.hero}>
         <Overline light>{store.badDay ? 'Bad Day Mode' : 'What now'}</Overline>
@@ -154,5 +163,8 @@ const s = StyleSheet.create({
   warnSub: { color: '#7A5410', fontSize: font.small },
   tiles: { flexDirection: 'row', gap: space.sm },
   tile: { flex: 1, backgroundColor: color.surface, borderRadius: radius.lg, padding: space.md, gap: 2, borderWidth: 1, borderColor: color.border },
+  bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: color.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  badgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
   tileValue: { fontSize: 20, fontWeight: '700', color: color.text },
 });

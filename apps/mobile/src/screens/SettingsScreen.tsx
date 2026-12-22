@@ -1,9 +1,9 @@
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { Card, ScreenTitle } from '../components/ui';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, space } from '../theme';
 
-export function SettingsScreen() {
+export function SettingsScreen({ onNotifications }: { onNotifications: () => void }) {
   const store = useStore();
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
@@ -16,6 +16,15 @@ export function SettingsScreen() {
           </View>
           <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent }} accessibilityLabel="Bad Day Mode" />
         </View>
+      </Card>
+      <Card>
+        <Pressable onPress={onNotifications} accessibilityRole="button" accessibilityLabel="Notifications" style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Notifications</Text>
+            <Text style={s.small}>Reminders, quiet hours, leave days</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
       </Card>
       <Card>
         <Text style={s.body}>Your data stays on this device.</Text>

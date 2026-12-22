@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { PlanSheet } from './src/components/PlanSheet';
@@ -7,11 +7,14 @@ import { QuickAddSheet } from './src/components/QuickAddSheet';
 import { SkipSheet } from './src/components/SkipSheet';
 import { TaskActionsSheet } from './src/components/TaskActionsSheet';
 import { TabBar, type TabKey } from './src/components/TabBar';
+import { onResponse } from './src/data/notify';
 import { StoreProvider, useStore } from './src/data/store';
-import type { TaskView } from '@reset/core';
+import type { InboxItem, TaskView } from '@reset/core';
 import { DailyResetScreen } from './src/screens/DailyResetScreen';
 import { FocusScreen } from './src/screens/FocusScreen';
 import { FocusSessionScreen } from './src/screens/FocusSessionScreen';
+import { NotificationSettingsScreen } from './src/screens/NotificationSettingsScreen';
+import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { Placeholder } from './src/screens/Placeholder';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -29,15 +32,55 @@ function Shell() {
   const [menuId, setMenuId] = useState<string | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
   const [focusOpen, setFocusOpen] = useState(false);
+  const [notifView, setNotifView] = useState<'inbox' | 'settings' | null>(null);
+  const [notifFrom, setNotifFrom] = useState<'inbox' | 'settings'>('inbox');
   const [focusNote, setFocusNote] = useState<string | null>(null);
   const [tasksView, setTasksView] = useState<TaskView>('today');
   const goTab = (k: TabKey) => { setTasksOpen(false); setTab(k); };
+
+  // Taps on a notification or its buttons (Done, Snooze, Skip). The latest store is read through a ref.
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const handled = useRef(new Set<string>());
+  useEffect(() => {
+    if (!store.ready) return;
+    return onResponse((r) => {
+      if (handled.current.has(r.id)) return;
+      handled.current.add(r.id);
+      const st = storeRef.current;
+      const task = r.taskId ? st.tasks.find((t) => t.id === r.taskId) : undefined;
+      if (r.action === 'done' && task) { if (task.status !== 'done') void st.toggleDone(task.id); }
+      else if (r.action === 'snooze' && task) void st.snoozeTask(task.id);
+      else if (r.action === 'skip' && task) setSkipId(task.id);
+      else { setNotifFrom('inbox'); setNotifView('inbox'); }
+    });
+  }, [store.ready]);
+
+  const openItem = (item: InboxItem) => {
+    void store.markNotifRead(item.id);
+    if (item.go === 'reset') { setNotifView(null); setResetOpen(true); }
+    else if (item.go === 'today') { setNotifView(null); goTab('today'); }
+  };
 
   if (store.error) {
     return <View style={s.center}><Text style={s.err}>Could not open your data.</Text><Text style={s.errSub}>{store.error}</Text></View>;
   }
   if (!store.ready) {
     return <View style={s.center}><ActivityIndicator color={color.accent} /></View>;
+  }
+  if (notifView === 'settings') {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <NotificationSettingsScreen onBack={() => setNotifView(notifFrom === 'inbox' ? 'inbox' : null)} />
+      </SafeAreaView>
+    );
+  }
+  if (notifView === 'inbox') {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <NotificationsScreen onBack={() => setNotifView(null)} onSettings={() => { setNotifFrom('inbox'); setNotifView('settings'); }} onOpen={openItem} />
+      </SafeAreaView>
+    );
   }
   if (store.focusRun) {
     return (
@@ -64,10 +107,10 @@ function Shell() {
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={{ flex: 1 }}>
         {tab === 'home' && tasksOpen && <TasksScreen initialView={tasksView} onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
-        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} />}
+        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setNotifView('inbox'); }} />}
         {tab === 'today' && <TodayScreen onPlan={setPlanId} onReviewTomorrow={() => { setTasksView('tomorrow'); setTasksOpen(true); setTab('home'); }} />}
         {tab === 'insights' && <Placeholder overline="Patterns, not verdicts" title="Insights" note="Insights need a few days of data first. They arrive in M2." />}
-        {tab === 'settings' && <SettingsScreen />}
+        {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} />}
       </View>
       <TabBar active={tab} onChange={goTab} onAdd={() => setAdding(true)} />
       <QuickAddSheet visible={adding} onClose={() => setAdding(false)} />

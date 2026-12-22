@@ -1,11 +1,13 @@
 import {
-  applySkip, complete, extendRun, finishRun, focusMinutesOn, localDay, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
-  type CloseDayInput, type DayRecord, type FocusRun, type FocusSession, type ParkedThought, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
+  applySkip, complete, extendRun, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, snoozeNotification, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
+  type CloseDayInput, type DayRecord, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
+import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { demoTasks } from './demo';
 import { openRepo } from './db';
+import * as notify from './notify';
 
 export const WATER_GOAL = 8;
 
@@ -70,6 +72,22 @@ interface Store {
   finishFocus(): Promise<number>;
   parkThought(text: string): Promise<void>;
   deleteThought(id: string): Promise<void>;
+  notifSettings: NotificationSettings;
+  setNotifSettings(patch: Partial<NotificationSettings>): Promise<void>;
+  /** YYYY-MM-DD days with no reminders and nothing counted as missed. */
+  leaveDays: string[];
+  setLeaveDay(day: string, on: boolean): Promise<void>;
+  inbox: InboxItem[];
+  unread: number;
+  markNotifRead(id: string): Promise<void>;
+  markAllNotifsRead(): Promise<void>;
+  /** 'unsupported' in a browser, where reminders only appear in the inbox. */
+  permission: notify.Permission;
+  askPermission(): Promise<void>;
+  /** Phones: a real notification in a few seconds. Browsers: an inbox entry. */
+  sendTestNotification(): Promise<'sent' | 'inbox' | 'denied'>;
+  /** Remind me about this task again in 10 minutes. */
+  snoozeTask(id: string): Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -93,6 +111,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [focusRun, setFocusRun] = useState<FocusRun | null>(null);
   const [focusSessions, setFocusSessions] = useState<FocusSession[]>([]);
   const [thoughts, setThoughts] = useState<ParkedThought[]>([]);
+  const [notifSettings, setNotifSettingsState] = useState<NotificationSettings>(() => mergeSettings(null));
+  const [leaveDays, setLeaveDays] = useState<string[]>([]);
+  const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [snoozes, setSnoozes] = useState<PlannedNotification[]>([]);
+  const [permission, setPermission] = useState<notify.Permission>('unsupported');
+  const [tick, setTick] = useState(0);
+  const inboxRef = useRef<InboxItem[]>([]);
+  const chain = useRef<Promise<void>>(Promise.resolve());
   const today = localDay(new Date());
 
   useEffect(() => {
@@ -109,6 +135,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setBadDayState((await r.getSetting<boolean>(`badDay:${today}`)) ?? false);
         setWater((await r.getSetting<number>(`water:${today}`)) ?? 0);
         setDayRecord((await r.getSetting<DayRecord>(`reset:${today}`)) ?? null);
+        setNotifSettingsState(mergeSettings(await r.getSetting<Partial<NotificationSettings>>('notif.settings')));
+        setLeaveDays((await r.getSetting<string[]>('notif.leave')) ?? []);
+        inboxRef.current = (await r.getSetting<InboxItem[]>('notif.inbox')) ?? [];
+        setInbox(inboxRef.current);
+        setSnoozes((await r.getSetting<PlannedNotification[]>('notif.snoozes')) ?? []);
+        setPermission(await notify.getPermission());
         setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
         setFocusSessions(await r.listFocusSessions());
         setThoughts(await r.listThoughts());
@@ -123,6 +155,53 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await repo.current!.saveTask(next);
     setTasks((ts) => (ts.some((t) => t.id === next.id) ? ts.map((t) => (t.id === next.id ? next : t)) : [...ts, next]));
   }, []);
+
+  // Keep reminders, the inbox and "missed" up to date: on every relevant change, once a minute, and when the app comes back.
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 60_000);
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setTick((n) => n + 1); });
+    return () => { clearInterval(id); sub.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const run = async () => {
+      const r = repo.current!;
+      const now = new Date();
+      const saveInbox = async (next: InboxItem[]) => {
+        inboxRef.current = next;
+        setInbox(next);
+        await r.setSetting('notif.inbox', next);
+      };
+
+      // 1. Quietly mark tasks missed once their whole reminder ladder has passed.
+      const ids = overdueIds(tasks, { now, settings: notifSettings, badDay, leaveDays });
+      if (ids.length) {
+        for (const t of tasks.filter((x) => ids.includes(x.id))) await persist({ ...t, missed: true, updatedAt: now.toISOString() });
+        if (notifSettings.missed) {
+          const titles = tasks.filter((t) => (t.missed || ids.includes(t.id)) && t.status !== 'done' && !t.parked && t.dueDate === today).map((t) => t.title);
+          await saveInbox(upsertMissedSummary(inboxRef.current, titles, now));
+        }
+      }
+
+      // 2. Reminders whose time has passed now count as delivered: put them in the inbox.
+      const old = (await r.getSetting<PlannedNotification[]>('notif.plan')) ?? [];
+      const flushed = flushDue(inboxRef.current, old, now);
+      if (flushed.changed) await saveInbox(flushed.inbox);
+
+      // 3. Plan what is still to come and hand it to the phone. Without permission nothing is scheduled.
+      const deliverable = permission === 'granted' || permission === 'unsupported';
+      const focusUntil = focusRun ? new Date(now.getTime() + leftSec(focusRun, now) * 1000) : null;
+      const open = new Set(tasks.filter((t) => t.status !== 'done' && !t.parked).map((t) => t.id));
+      const extras = snoozes.filter((s) => s.taskId && open.has(s.taskId));
+      const plan = deliverable ? planNotifications(tasks, { now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord }, extras) : [];
+      await notify.applyPlan(plan);
+      await r.setSetting('notif.plan', plan);
+    };
+    chain.current = chain.current.then(run).catch(() => {});
+    chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -152,7 +231,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       toggleDone: (id) => apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now))),
       startTask: (id) => apply(id, (t, now) => ({ ...t, status: 'progress', updatedAt: now.toISOString() })),
-      scheduleTask: (id, startTime, durationMin) => apply(id, (t, now) => schedule(t, startTime, durationMin, today, now)),
+      async scheduleTask(id, startTime, durationMin) {
+        await apply(id, (t, now) => schedule(t, startTime, durationMin, today, now));
+        // First time someone plans a time is the natural moment to ask to send reminders.
+        if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
       unscheduleTask: (id) => apply(id, (t, now) => unschedule(t, now)),
       toggleEssential: (id) => apply(id, (t, now) => setEssential(t, !t.essential, now)),
       moveToTomorrow: (id) => apply(id, (t, now) => moveToTomorrow(t, today, now)),
@@ -238,13 +321,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.deleteThought(id, new Date());
         setThoughts((ts) => ts.filter((t) => t.id !== id));
       },
+      notifSettings, leaveDays, inbox, permission, unread: unreadCount(inbox),
+      async setNotifSettings(patch) {
+        const next = { ...notifSettings, ...patch };
+        await repo.current!.setSetting('notif.settings', next);
+        setNotifSettingsState(next);
+        if (patch.enabled && permission === 'undetermined') setPermission(await notify.requestPermission());
+      },
+      async setLeaveDay(day, on) {
+        const next = on ? [...new Set([...leaveDays, day])].sort() : leaveDays.filter((d) => d !== day);
+        await repo.current!.setSetting('notif.leave', next);
+        setLeaveDays(next);
+      },
+      async markNotifRead(id) {
+        const next = markRead(inboxRef.current, id);
+        inboxRef.current = next;
+        setInbox(next);
+        await repo.current!.setSetting('notif.inbox', next);
+      },
+      async markAllNotifsRead() {
+        const next = markAllRead(inboxRef.current);
+        inboxRef.current = next;
+        setInbox(next);
+        await repo.current!.setSetting('notif.inbox', next);
+      },
+      async askPermission() {
+        setPermission(await notify.requestPermission());
+      },
+      async sendTestNotification() {
+        const sent = await notify.sendTest();
+        if (!sent && notify.canScheduleOnDevice) {
+          setPermission(await notify.getPermission());
+          return 'denied';
+        }
+        const now = new Date();
+        const item: InboxItem = { id: `test:${now.getTime()}`, kind: 'test', title: 'RE:SET test', body: 'This is how a reminder looks. Nothing to do.', at: now.toISOString(), unread: true, taskId: null, go: 'none' };
+        const next = [...inboxRef.current, item];
+        inboxRef.current = next;
+        setInbox(next);
+        await repo.current!.setSetting('notif.inbox', next);
+        return sent ? 'sent' : 'inbox';
+      },
+      async snoozeTask(id) {
+        const t = find(id);
+        if (!t) return;
+        const next = [...snoozes.filter((s) => new Date(s.at).getTime() > Date.now()), snoozeNotification(t, new Date())];
+        await repo.current!.setSetting('notif.snoozes', next);
+        setSnoozes(next);
+      },
       async addWater(glasses = 1) {
         const next = Math.min(WATER_GOAL, water + Math.max(1, glasses));
         await repo.current!.setSetting(`water:${today}`, next);
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

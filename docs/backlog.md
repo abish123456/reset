@@ -20,9 +20,9 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] S  Quick add sheet with live parsing: days ("tomorrow", "friday"), estimates ("90 min"), glasses of water, type override. Expenses wait for M2 Money
 - [x] M  Why skip one-tap reasons (seven reasons, smallest version or move to tomorrow)
 - [x] M  Daily Reset (2 steps) and Day closed. Reschedule is a fixed "In 3 days" for now (no date picker yet); Drop is a soft delete
-- [ ] M  Local notifications with the reminder ladder, quiet hours, leave days (`expo-notifications`; core `planLadder`, `shouldNotify`)
+- [x] M  Local notifications: reminder ladder (+10, +30), quiet hours, leave days (today/tomorrow), Daily Reset nudge at 21:00, held during focus, essentials only on a bad day, tasks marked missed quietly once the ladder has passed, action buttons Done / Snooze 10 / Skip. Built and tested in the browser (inbox only); NOT yet tried on a real phone. Not scheduled yet: Weekly Reset and Purchase Pause (features not built)
 - [x] S  Bad Day Mode: per day (switches off tomorrow), essential flag, Essentials list on Home, Today narrowed to essentials. Reminders will pause in it once they exist
-- [ ] S  Notification inbox and settings
+- [x] S  Notification inbox (bell on Home, unread badge, grouped by day) and notification settings. A test reminder button is on the settings screen
 
 ## M2. Money, focus, privacy
 - [ ] M  Money: expenses, weekly total, Purchase Pause timer
