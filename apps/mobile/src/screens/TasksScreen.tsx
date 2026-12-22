@@ -1,4 +1,4 @@
-import { daysBetween, type Task, type TaskView } from '@reset/core';
+import { daysBetween, parseQuickAdd, type Task, type TaskView } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Chip, Icon, Overline } from '../components/ui';
@@ -34,13 +34,19 @@ export function TasksScreen({ onBack, onWhy, onMenu }: { onBack: () => void; onW
   const store = useStore();
   const [view, setView] = useState<TaskView>('today');
   const [text, setText] = useState('');
-  const list = store.lists[view];
+  const [showAll, setShowAll] = useState(false);
+  // Bad Day Mode narrows Today to essentials. Nothing is hidden for good: "Show everything" brings it back.
+  const narrow = store.badDay && !showAll;
+  const lists = narrow ? { ...store.lists, today: store.lists.today.filter((t) => t.essential) } : store.lists;
+  const list = lists[view];
 
   const add = async () => {
-    if (!text.trim()) return;
-    await store.addTask({ title: text });
+    const p = parseQuickAdd(text, 'task', store.today);
+    if (!p.title) return;
+    await store.addTask({ title: p.title, estimateMin: p.estimateMin, dueDate: p.dueDate ?? store.today });
     setText('');
     setView('today');
+    if (store.badDay) setShowAll(true); // a task you just added should not vanish from the list
   };
 
   return (
@@ -48,7 +54,7 @@ export function TasksScreen({ onBack, onWhy, onMenu }: { onBack: () => void; onW
       <View style={s.head}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Home" style={s.back}><Icon name="chevron-left" size={24} /></Pressable>
         <View style={{ flex: 1 }}>
-          <Overline>{`${store.lists.today.length} open today`}</Overline>
+          <Overline>{`${lists.today.length} open today`}</Overline>
           <Text style={s.title} accessibilityRole="header">Tasks</Text>
         </View>
       </View>
@@ -61,17 +67,27 @@ export function TasksScreen({ onBack, onWhy, onMenu }: { onBack: () => void; onW
         <Button label="Add" onPress={add} disabled={!text.trim()} />
       </View>
 
+      {store.badDay ? (
+        <Card tone="warn" style={{ gap: 4 }}>
+          <Text style={s.warnTitle}>Bad Day Mode is on</Text>
+          <Text style={s.warnSub}>{narrow ? 'Today shows only your essentials. Everything else is safe and waiting.' : 'Showing everything, as you asked.'}</Text>
+          <Pressable onPress={() => setShowAll(!showAll)} accessibilityRole="button" accessibilityLabel={narrow ? 'Show everything' : 'Show essentials only'}>
+            <Text style={s.why}>{narrow ? 'Show everything' : 'Show essentials only'}</Text>
+          </Pressable>
+        </Card>
+      ) : null}
+
       <View style={s.seg} accessibilityRole="tablist">
         {VIEWS.map((v) => (
           <Pressable key={v.key} onPress={() => setView(v.key)} style={[s.segBtn, view === v.key && s.segOn]} accessibilityRole="tab" accessibilityState={{ selected: view === v.key }}>
-            <Text style={[s.segText, view === v.key && { color: '#fff' }]}>{v.label} {store.lists[v.key].length}</Text>
+            <Text style={[s.segText, view === v.key && { color: '#fff' }]}>{v.label} {lists[v.key].length}</Text>
           </Pressable>
         ))}
       </View>
 
       <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
         {list.length === 0 ? (
-          <Text style={s.empty}>{EMPTY[view]}</Text>
+          <Text style={s.empty}>{narrow && view === 'today' ? 'No essentials today. Rest counts. Mark a task essential from its “…” menu if one must happen.' : EMPTY[view]}</Text>
         ) : (
           list.map((t, i) => (
             <View key={t.id} style={[s.row, i > 0 && s.rowBorder]}>
@@ -82,6 +98,7 @@ export function TasksScreen({ onBack, onWhy, onMenu }: { onBack: () => void; onW
                 <Text style={[s.rowText, t.status === 'done' && s.done]}>{t.title}</Text>
                 {meta(t, store.today) ? <Text style={s.small}>{meta(t, store.today)}</Text> : null}
                 {t.doneMinimum ? <Chip tone="ok" label="Smallest version counted" /> : null}
+                {t.essential && t.status !== 'done' ? <Chip label="Essential" /> : null}
               </View>
               {t.missed && t.status !== 'done' ? (
                 <Pressable onPress={() => onWhy(t.id)} accessibilityRole="button" accessibilityLabel={`Why was ${t.title} missed?`}><Text style={s.why}>Why?</Text></Pressable>
@@ -121,5 +138,7 @@ const s = StyleSheet.create({
   rowText: { fontSize: font.body, color: color.text },
   done: { color: color.text2, textDecorationLine: 'line-through' },
   small: { fontSize: font.small, color: color.text2 },
+  warnTitle: { fontWeight: '600', color: '#7A5410' },
+  warnSub: { color: '#7A5410', fontSize: font.small },
   why: { fontSize: font.small, color: color.text, textDecorationLine: 'underline', fontWeight: '500' },
 });

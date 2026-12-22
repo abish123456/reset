@@ -17,11 +17,11 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Home: What now, Big 3, missed card, water tile, Bad Day Mode. Review button on the missed card done. Still to do: Focus and Spent tiles (need M2), notification bell
 - [ ] M  Today: plan vs reality timeline
 - [x] M  Tasks: add, complete, tomorrow, park (opens from Home "See all tasks"; the Today tab is still a placeholder)
-- [ ] S  Quick add sheet with live parsing (core `parseQuickAdd`)
+- [x] S  Quick add sheet with live parsing: days ("tomorrow", "friday"), estimates ("90 min"), glasses of water, type override. Expenses wait for M2 Money
 - [x] M  Why skip one-tap reasons (seven reasons, smallest version or move to tomorrow)
 - [x] M  Daily Reset (2 steps) and Day closed. Reschedule is a fixed "In 3 days" for now (no date picker yet); Drop is a soft delete
 - [ ] M  Local notifications with the reminder ladder, quiet hours, leave days (`expo-notifications`; core `planLadder`, `shouldNotify`)
-- [ ] S  Bad Day Mode
+- [x] S  Bad Day Mode: per day (switches off tomorrow), essential flag, Essentials list on Home, Today narrowed to essentials. Reminders will pause in it once they exist
 - [ ] S  Notification inbox and settings
 
 ## M2. Money, focus, privacy

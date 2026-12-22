@@ -13,6 +13,7 @@ export function TaskActionsSheet({ taskId, onClose, onWhy }: { taskId: string | 
   const act = (fn: () => Promise<void>) => async () => { await fn(); onClose(); };
   const rows: Array<{ icon: IconName; label: string; run: () => void }> = [
     { icon: 'check', label: done ? 'Mark not done' : 'Mark done', run: act(() => store.toggleDone(task.id)) },
+    ...(!done ? [{ icon: 'shield' as IconName, label: task.essential ? 'Not essential' : 'Mark as essential', run: act(() => store.toggleEssential(task.id)) }] : []),
     ...(!done && !task.parked ? [{ icon: 'sunrise' as IconName, label: 'Move to tomorrow', run: act(() => store.moveToTomorrow(task.id)) }] : []),
     ...(!done ? [task.parked
       ? { icon: 'rotate-ccw' as IconName, label: 'Bring back to today', run: act(() => store.unpark(task.id)) }

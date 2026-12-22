@@ -1,5 +1,5 @@
 import {
-  applySkip, complete, localDay, missedToday, moveToTomorrow, park, pickWhatNow, planCloseDay, reopen, scorecard, splitTasks, topReason, unpark,
+  applySkip, complete, localDay, missedToday, moveToTomorrow, park, pickWhatNow, planCloseDay, reopen, scorecard, setEssential, splitTasks, topReason, unpark,
   type CloseDayInput, type DayRecord, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
@@ -12,7 +12,10 @@ export const WATER_GOAL = 8;
 interface NewTask {
   title: string;
   big?: boolean;
+  essential?: boolean;
   estimateMin?: number | null;
+  /** YYYY-MM-DD. Defaults to today. */
+  dueDate?: string | null;
 }
 
 interface Store {
@@ -37,6 +40,8 @@ interface Store {
   addTask(input: NewTask): Promise<void>;
   toggleDone(id: string): Promise<void>;
   startTask(id: string): Promise<void>;
+  /** Essential tasks stay on screen in Bad Day Mode. */
+  toggleEssential(id: string): Promise<void>;
   moveToTomorrow(id: string): Promise<void>;
   park(id: string): Promise<void>;
   unpark(id: string): Promise<void>;
@@ -44,7 +49,7 @@ interface Store {
   skipTask(id: string, reason: SkipReason, choice: SkipChoice): Promise<void>;
   showAnother(): void;
   setBadDay(on: boolean): Promise<void>;
-  addWater(): Promise<void>;
+  addWater(glasses?: number): Promise<void>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -78,7 +83,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         setTasks(await r.listTasks());
         setSkips(await r.listSkips());
-        setBadDayState((await r.getSetting<boolean>('badDay')) ?? false);
+        setBadDayState((await r.getSetting<boolean>(`badDay:${today}`)) ?? false);
         setWater((await r.getSetting<number>(`water:${today}`)) ?? 0);
         setDayRecord((await r.getSetting<DayRecord>(`reset:${today}`)) ?? null);
         setReady(true);
@@ -108,18 +113,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       missed: missedToday(tasks),
       scorecard: scorecard(tasks, skips, today),
       dayRecord,
-      async addTask({ title, big = false, estimateMin = null }) {
+      async addTask({ title, big = false, essential = false, estimateMin = null, dueDate }) {
         const t = title.trim();
         if (!t) return;
         const now = new Date().toISOString();
         await persist({
-          id: Crypto.randomUUID(), title: t, projectId: null, status: 'pending', big, essential: false, estimateMin,
-          minimumVersion: null, dueDate: today, workedSec: 0, missed: false, doneMinimum: false, parked: false,
+          id: Crypto.randomUUID(), title: t, projectId: null, status: 'pending', big, essential, estimateMin,
+          minimumVersion: null, dueDate: dueDate === undefined ? today : dueDate, workedSec: 0, missed: false, doneMinimum: false, parked: false,
           createdAt: now, completedAt: null, updatedAt: now,
         });
       },
       toggleDone: (id) => apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now))),
       startTask: (id) => apply(id, (t, now) => ({ ...t, status: 'progress', updatedAt: now.toISOString() })),
+      toggleEssential: (id) => apply(id, (t, now) => setEssential(t, !t.essential, now)),
       moveToTomorrow: (id) => apply(id, (t, now) => moveToTomorrow(t, today, now)),
       park: (id) => apply(id, (t, now) => park(t, now)),
       unpark: (id) => apply(id, (t, now) => unpark(t, today, now)),
@@ -135,7 +141,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (whatNow) setSkipped((s) => [...s, whatNow.id]);
       },
       async setBadDay(on) {
-        await repo.current!.setSetting('badDay', on);
+        // Per day: Bad Day Mode switches itself off tomorrow, so nobody is stuck in it by accident.
+        await repo.current!.setSetting(`badDay:${today}`, on);
         setBadDayState(on);
         setSkipped([]);
       },
@@ -153,8 +160,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         setDayRecord(plan.record);
       },
-      async addWater() {
-        const next = Math.min(WATER_GOAL, water + 1);
+      async addWater(glasses = 1) {
+        const next = Math.min(WATER_GOAL, water + Math.max(1, glasses));
         await repo.current!.setSetting(`water:${today}`, next);
         setWater(next);
       },

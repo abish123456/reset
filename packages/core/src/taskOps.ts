@@ -29,6 +29,9 @@ const stamp = (t: Task, now: Date, patch: Partial<Task>): Task => ({ ...t, ...pa
 export const moveToTomorrow = (t: Task, today: string, now: Date): Task =>
   stamp(t, now, { dueDate: addDays(today, 1), missed: false, status: t.status === 'progress' ? 'paused' : t.status });
 
+/** Essential tasks stay on screen in Bad Day Mode. */
+export const setEssential = (t: Task, on: boolean, now: Date): Task => stamp(t, now, { essential: on });
+
 export const park = (t: Task, now: Date): Task => stamp(t, now, { parked: true, missed: false });
 
 export const unpark = (t: Task, today: string, now: Date): Task => stamp(t, now, { parked: false, dueDate: today });

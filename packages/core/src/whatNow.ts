@@ -9,16 +9,26 @@ export interface WhatNowOptions {
 
 const open = (t: Task) => t.status !== 'done' && !t.parked;
 
+const onToday = (t: Task, today: string) => {
+  if (t.status === 'done') return t.completedAt !== null && localDay(new Date(t.completedAt)) === today;
+  return t.dueDate === null || t.dueDate <= today;
+};
+
 /**
  * Today's Big 3: tasks flagged big, not parked, essentials only on a bad day.
  * Tasks due after today wait for their day, and tasks finished on an earlier day drop off.
  */
 export function bigThree(tasks: Task[], opts: WhatNowOptions): Task[] {
-  const onToday = (t: Task) => {
-    if (t.status === 'done') return t.completedAt !== null && localDay(new Date(t.completedAt)) === opts.today;
-    return t.dueDate === null || t.dueDate <= opts.today;
-  };
-  return tasks.filter((t) => t.big && !t.parked && onToday(t) && (!opts.badDay || t.essential)).slice(0, 3);
+  return tasks.filter((t) => t.big && !t.parked && onToday(t, opts.today) && (!opts.badDay || t.essential)).slice(0, 3);
+}
+
+/** The Bad Day Mode list: every essential task for today, open ones first. Not capped, because the list is short by design. */
+export function essentials(tasks: Task[], today: string): Task[] {
+  return tasks
+    .filter((t) => t.essential && !t.parked && onToday(t, today))
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => Number(a.t.status === 'done') - Number(b.t.status === 'done') || a.i - b.i)
+    .map((x) => x.t);
 }
 
 /**

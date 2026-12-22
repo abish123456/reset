@@ -1,4 +1,4 @@
-import { bigThree, daysBetween, greeting, longDate, type Task } from '@reset/core';
+import { bigThree, daysBetween, essentials, greeting, longDate, type Task } from '@reset/core';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { WATER_GOAL, useStore } from '../data/store';
@@ -17,7 +17,7 @@ function dueText(t: Task, today: string): string {
 export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void }) {
   const store = useStore();
   const now = new Date();
-  const big = bigThree(store.tasks, { badDay: store.badDay, today: store.today });
+  const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
   const doneBig = big.filter((t) => t.status === 'done').length;
   const hero = store.whatNow;
 
@@ -26,7 +26,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () =
       <ScreenTitle overline={longDate(now)} title={`${greeting(now.getHours())}`} />
 
       <View style={s.hero}>
-        <Overline light>What now</Overline>
+        <Overline light>{store.badDay ? 'Bad Day Mode' : 'What now'}</Overline>
         {hero ? (
           <>
             <Text style={s.heroTitle} accessibilityRole="header">{hero.title}</Text>
@@ -39,15 +39,19 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () =
           </>
         ) : (
           <>
-            <Text style={s.heroTitle}>{store.badDay ? 'Nothing essential right now' : 'Nothing planned yet'}</Text>
-            <Text style={s.heroSub}>{store.badDay ? 'Bad Day Mode is on. Rest counts.' : 'Add one small thing to begin.'}</Text>
-            {!store.badDay ? <View style={s.heroActions}><Button kind="onDark" icon="plus" label="Add a task" onPress={onAdd} /></View> : null}
+            <Text style={s.heroTitle}>{store.badDay ? 'Just the essentials today' : 'Nothing planned yet'}</Text>
+            <Text style={s.heroSub}>{store.badDay ? 'Nothing essential is waiting. Rest counts, and everything else is safe.' : 'Add one small thing to begin.'}</Text>
+            <View style={s.heroActions}>
+              {store.badDay
+                ? <Button kind="ghostOnDark" label="Choose essentials" onPress={onOpenTasks} />
+                : <Button kind="onDark" icon="plus" label="Add a task" onPress={onAdd} />}
+            </View>
           </>
         )}
       </View>
 
       <View style={s.rowBetween}>
-        <Text style={s.h2} accessibilityRole="header">Today's Big 3</Text>
+        <Text style={s.h2} accessibilityRole="header">{store.badDay ? 'Essentials' : "Today's Big 3"}</Text>
         {big.length ? <Text style={s.small}>{doneBig} of {big.length} done</Text> : null}
       </View>
       <Card style={{ paddingVertical: space.sm }}>
@@ -63,7 +67,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () =
           ))
         ) : (
           <View style={{ padding: space.md, gap: space.sm }}>
-            <Text style={s.rowText}>{store.badDay ? 'Bad Day Mode: only essentials show here.' : 'Pick up to three things that matter today.'}</Text>
+            <Text style={s.rowText}>{store.badDay ? 'Only essentials show here. Mark a task essential from the Tasks screen.' : 'Pick up to three things that matter today.'}</Text>
             {!store.badDay ? <Button kind="soft" label="Add one" onPress={onAdd} /> : null}
           </View>
         )}
@@ -72,7 +76,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () =
         </Pressable>
       </Card>
 
-      {store.missed.length > 0 ? (
+      {!store.badDay && store.missed.length > 0 ? (
         <Card tone="warn">
           <View style={s.row}>
             <Icon name="alert-circle" size={20} tint="#7A5410" />
@@ -107,7 +111,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () =
       ) : null}
 
       <View style={s.tiles}>
-        <Pressable style={s.tile} onPress={store.addWater} accessibilityRole="button" accessibilityLabel={`Water ${store.water} of ${WATER_GOAL}. Tap to add a glass`}>
+        <Pressable style={s.tile} onPress={() => store.addWater()} accessibilityRole="button" accessibilityLabel={`Water ${store.water} of ${WATER_GOAL}. Tap to add a glass`}>
           <Text style={s.small}>Water</Text>
           <Text style={s.tileValue}>{store.water} / {WATER_GOAL}</Text>
           <Text style={s.small}>tap to add</Text>

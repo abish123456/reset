@@ -3,6 +3,7 @@ import {
   DEFAULT_NOTIFICATION_SETTINGS as DEF,
   IDLE_CLOCK,
   bigThree,
+  essentials,
   completeTask,
   formatTracked,
   isQuiet,
@@ -85,6 +86,17 @@ describe('what now', () => {
     expect(pickWhatNow(tasks, { badDay: true, today })?.id).toBe('b');
     expect(pickWhatNow([task({ id: 'a' })], { badDay: true, today })).toBeNull();
   });
+  it('essentials lists every essential for today, open first, without parked or future ones', () => {
+    const tasks = [
+      task({ id: 'a', essential: true, status: 'done', completedAt: new Date(2026, 11, 21, 9).toISOString() }), // done today
+      task({ id: 'b', essential: true }),
+      task({ id: 'c', essential: true, parked: true }),
+      task({ id: 'd', essential: true, dueDate: '2026-12-22' }), // tomorrow
+      task({ id: 'e' }),
+      task({ id: 'f', essential: true, dueDate: '2026-12-20' }),
+    ];
+    expect(essentials(tasks, today).map((t) => t.id)).toEqual(['b', 'f', 'a']);
+  });
   it('does not suggest a task planned for a later day', () => {
     const tasks = [task({ id: 'a', dueDate: '2026-12-22', essential: true }), task({ id: 'b' })];
     expect(pickWhatNow(tasks, { badDay: false, today })?.id).toBe('b');
@@ -133,5 +145,40 @@ describe('attendance and streaks', () => {
     const done = new Set(['2026-12-21', '2026-12-19', '2026-12-18']);
     expect(streak(done, { '2026-12-20': 'leave' }, '2026-12-21')).toBe(3);
     expect(streak(done, {}, '2026-12-21')).toBe(1); // a missed day breaks it
+  });
+});
+
+describe('quick add details', () => {
+  const today = '2026-12-22'; // a Tuesday
+  it('reads a day off the end of a task', () => {
+    expect(parseQuickAdd('call mom tomorrow', undefined, today)).toMatchObject({ kind: 'task', title: 'Call mom', dueDate: '2026-12-23', dueLabel: 'Tomorrow' });
+    expect(parseQuickAdd('pay rent today', undefined, today)).toMatchObject({ title: 'Pay rent', dueDate: today, dueLabel: 'Today' });
+    expect(parseQuickAdd('send invoice by friday', undefined, today)).toMatchObject({ title: 'Send invoice', dueDate: '2026-12-25', dueLabel: 'Fri 25 Dec' });
+    expect(parseQuickAdd('buy gift in 3 days', undefined, today)).toMatchObject({ title: 'Buy gift', dueDate: '2026-12-25' });
+  });
+  it('short weekday words only count after by, on or for', () => {
+    expect(parseQuickAdd('watch the sun', undefined, today)).toMatchObject({ title: 'Watch the sun', dueDate: null });
+    expect(parseQuickAdd('send invoice by fri', undefined, today)).toMatchObject({ title: 'Send invoice', dueDate: '2026-12-25' });
+  });
+  it('a weekday means its next one, never today', () => {
+    expect(parseQuickAdd('team lunch tuesday', undefined, today).dueDate).toBe('2026-12-29');
+  });
+  it('reads a time estimate, alone or after a day', () => {
+    expect(parseQuickAdd('write report 90 min', undefined, today)).toMatchObject({ title: 'Write report', estimateMin: 90, dueDate: null });
+    expect(parseQuickAdd('write report friday 1.5 hours', undefined, today)).toMatchObject({ title: 'Write report', estimateMin: 90, dueDate: '2026-12-25' });
+  });
+  it('keeps the text when stripping would leave nothing, and ignores days when no today is given', () => {
+    expect(parseQuickAdd('tomorrow', undefined, today)).toMatchObject({ title: 'Tomorrow', dueDate: null });
+    expect(parseQuickAdd('call mom tomorrow').dueDate).toBeNull();
+    expect(parseQuickAdd('call mom tomorrow').title).toBe('Call mom tomorrow');
+  });
+  it('counts glasses of water', () => {
+    expect(parseQuickAdd('drank 2 glasses')).toMatchObject({ kind: 'water', glasses: 2 });
+    expect(parseQuickAdd('drank a glass').glasses).toBe(1);
+    expect(parseQuickAdd('20 glasses', 'water').glasses).toBe(8);
+  });
+  it('a typed override beats the guess', () => {
+    expect(parseQuickAdd('water 2', 'water').kind).toBe('water');
+    expect(parseQuickAdd('water 2').kind).toBe('expense');
   });
 });
