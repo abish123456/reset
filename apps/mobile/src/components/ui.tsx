@@ -1,6 +1,6 @@
 import { Feather } from '@expo/vector-icons';
-import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import { color, font, radius, space } from '../theme';
 
 export type IconName = ComponentProps<typeof Feather>['name'];
@@ -80,6 +80,9 @@ const s = StyleSheet.create({
   pillOn: { backgroundColor: color.accent },
   pillText: { fontSize: 14, fontWeight: '600', color: color.text },
   back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginLeft: -8 },
+  fieldLabel: { fontSize: font.small, color: color.text2 },
+  fieldRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  field: { flex: 1, fontSize: font.body, color: color.text, backgroundColor: color.muted, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
 });
 
 /** A row of choices where one is picked. */
@@ -98,5 +101,33 @@ export function Pills<T extends string | number>({ options, value, onChange, lab
 export function BackButton({ onPress }: { onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Back" style={s.back} hitSlop={8}><Icon name="chevron-left" size={22} /></Pressable>
+  );
+}
+
+/** A whole number typed by hand, saved when it is sensible. Empty clears it. */
+export function NumberField({ label, value, unit, min, max, onSave }: { label: string; value: number | null; unit: string; min: number; max: number; onSave: (n: number | null) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = text ?? (value === null ? '' : String(value));
+  const n = Number(shown);
+  const bad = shown.trim() !== '' && !(n >= min && n <= max);
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={s.fieldLabel}>{label}</Text>
+      <View style={s.fieldRow}>
+        <TextInput
+          value={shown} keyboardType="number-pad" accessibilityLabel={label} style={s.field} placeholder="Not set" placeholderTextColor={color.text2}
+          onChangeText={(v) => {
+            const clean = v.replace(/[^0-9]/g, '');
+            setText(clean);
+            const num = Number(clean);
+            if (!clean) onSave(null);
+            else if (num >= min && num <= max) onSave(num);
+          }}
+          onBlur={() => setText(null)}
+        />
+        <Text style={s.fieldLabel}>{unit}</Text>
+      </View>
+      {bad ? <Text style={s.fieldLabel}>Between {min} and {max}.</Text> : null}
+    </View>
   );
 }

@@ -34,12 +34,18 @@ export const isOver = (a: Alarm, now: Date) => a.days.length === 0 && !!a.date &
 
 const SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export function alarmDaysLabel(a: Alarm, now: Date): string {
-  if (a.days.length === 7) return 'Every day';
-  const key = a.days.join('');
+/** "Weekdays", "Mon, Wed" and so on. */
+export function daysLabel(days: number[]): string {
+  if (days.length === 0) return 'None';
+  if (days.length === 7) return 'Every day';
+  const key = [...days].sort().join('');
   if (key === '12345') return 'Weekdays';
   if (key === '06') return 'Weekends';
-  if (a.days.length) return a.days.map((d) => SHORT[d]).join(', ');
+  return [...days].sort().map((d) => SHORT[d]).join(', ');
+}
+
+export function alarmDaysLabel(a: Alarm, now: Date): string {
+  if (a.days.length) return daysLabel(a.days);
   if (isOver(a, now)) return 'Once, done';
   return a.date === localDay(now) ? 'Once, today' : 'Once, tomorrow';
 }

@@ -1,11 +1,13 @@
 import { accountSummary, GRACE_OPTIONS, syncLine } from '@reset/core';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { Card, Icon, ScreenTitle } from '../components/ui';
+import { BackButton, Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
-export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, onAccount }: { onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
+const PARTS = [['water', 'Water'], ['sleep', 'Sleep'], ['focus', 'Focus'], ['money', 'Money']] as const;
+
+export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, onFresh, onExport, onAccount }: { onBack: () => void; onDetails: () => void; onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
   const store = useStore();
   const acct = accountSummary(store.account, store.accountConfigured, syncLine(store.syncStatus, new Date()));
   const [lockNote, setLockNote] = useState<string | null>(null);
@@ -20,6 +22,7 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, o
     : Platform.OS === 'web' ? 'App lock works on phones, not in the browser.' : "Set up a fingerprint, face or PIN in your phone's settings first.";
   return (
     <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
+      <BackButton onPress={onBack} />
       <ScreenTitle overline="RE:SET" title="Settings" />
       <Card>
         <Pressable onPress={onAccount} accessibilityRole="button" accessibilityLabel={`Account. ${acct.title}`} style={s.row}>
@@ -30,6 +33,24 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, o
           </View>
           <Icon name="chevron-right" size={20} tint={color.text2} />
         </Pressable>
+      </Card>
+      <Card>
+        <Pressable onPress={onDetails} accessibilityRole="button" accessibilityLabel="My details" style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>My details</Text>
+            <Text style={s.small}>Weight, work week, places and goals</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
+      </Card>
+      <Card style={{ gap: space.sm }}>
+        <Text style={s.body}>Show on Home</Text>
+        {PARTS.map(([key, label]) => (
+          <View key={key} style={s.row}>
+            <Text style={[s.small, { flex: 1 }]}>{label}</Text>
+            <Switch value={store.modules[key]} onValueChange={(v) => store.setModules({ [key]: v })} trackColor={{ true: color.accent }} accessibilityLabel={`Show ${label} on Home`} />
+          </View>
+        ))}
       </Card>
       <Card>
         <View style={s.row}>
@@ -104,7 +125,7 @@ export function SettingsScreen({ onNotifications, onWeekly, onFresh, onExport, o
   );
 }
 const s = StyleSheet.create({
-  content: { padding: space.lg, paddingTop: space.xl, gap: space.md, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  content: { padding: space.lg, paddingTop: space.md, paddingBottom: 40, gap: space.md, maxWidth: 720, width: '100%', alignSelf: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   body: { fontSize: font.body, color: color.text },
   small: { fontSize: font.small, color: color.text2 },

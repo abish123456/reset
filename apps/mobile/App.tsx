@@ -28,6 +28,8 @@ import { ExportScreen } from './src/screens/ExportScreen';
 import { FreshStartScreen } from './src/screens/FreshStartScreen';
 import { WeeklyResetScreen } from './src/screens/WeeklyResetScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
+import { DetailsScreen } from './src/screens/DetailsScreen';
+import { HealthScreen } from './src/screens/HealthScreen';
 import { TasksScreen } from './src/screens/TasksScreen';
 import { TodayScreen } from './src/screens/TodayScreen';
 import { color, space } from './src/theme';
@@ -47,6 +49,8 @@ function Shell() {
   const [alertsTab, setAlertsTab] = useState<AlertsTab>('inbox');
   const [health, setHealth] = useState<'water' | 'sleep' | null>(null);
   const [moneyOpen, setMoneyOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [freshOpen, setFreshOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -56,7 +60,8 @@ function Shell() {
   const [tasksView, setTasksView] = useState<TaskView>('today');
   const goTab = (k: TabKey) => { setTasksOpen(false); setTab(k); };
   /** Close whatever is on top, to show one of the main places. */
-  const closeAll = () => { setNotifView(null); setHealth(null); setMoneyOpen(false); setResetOpen(false); setWeeklyOpen(false); setExportOpen(false); setAccountOpen(false); setFocusOpen(false); };
+  const closeAll = () => { setNotifView(null); setHealth(null); setMoneyOpen(false); setResetOpen(false); setWeeklyOpen(false); setExportOpen(false); setAccountOpen(false); setFocusOpen(false); setSettingsOpen(false); setDetailsOpen(false); };
+  const openAlerts = (at: AlertsTab) => { setNotifFrom('inbox'); setAlertsTab(at); setNotifView('inbox'); };
 
   // Taps on a notification or its buttons (Confirm, Snooze, Skip). The latest store is read through a ref.
   const storeRef = useRef(store);
@@ -73,7 +78,7 @@ function Shell() {
       if (action !== 'open') void st.answer(item, action);
       if (action === 'skip' && item.taskId && st.tasks.some((t) => t.id === item.taskId)) { closeAll(); goTab('home'); setSkipId(item.taskId); }
       else if (action !== 'snooze' && action !== 'skip' && place) { closeAll(); setHealth(place); }
-      else if (action === 'open') { closeAll(); setNotifFrom('inbox'); setAlertsTab('inbox'); setNotifView('inbox'); }
+      else if (action === 'open') { closeAll(); openAlerts('inbox'); }
     });
   }, [store.ready]);
 
@@ -117,7 +122,7 @@ function Shell() {
   if (freshOpen) {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
-        <FreshStartScreen onClose={() => { setFreshOpen(false); goTab('home'); }} />
+        <FreshStartScreen onClose={() => { setFreshOpen(false); setSettingsOpen(false); goTab('home'); }} />
       </SafeAreaView>
     );
   }
@@ -138,7 +143,7 @@ function Shell() {
   if (weeklyOpen) {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
-        <WeeklyResetScreen onClose={() => setWeeklyOpen(false)} onDone={() => { setWeeklyOpen(false); goTab('home'); }} />
+        <WeeklyResetScreen onClose={() => setWeeklyOpen(false)} onDone={() => { setWeeklyOpen(false); setSettingsOpen(false); goTab('home'); }} />
       </SafeAreaView>
     );
   }
@@ -160,6 +165,20 @@ function Shell() {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
         {health === 'water' ? <WaterScreen onBack={() => setHealth(null)} /> : <SleepScreen onBack={() => setHealth(null)} />}
+      </SafeAreaView>
+    );
+  }
+  if (detailsOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <DetailsScreen onBack={() => setDetailsOpen(false)} />
+      </SafeAreaView>
+    );
+  }
+  if (settingsOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <SettingsScreen onBack={() => setSettingsOpen(false)} onDetails={() => setDetailsOpen(true)} onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} onExport={() => setExportOpen(true)} onAccount={() => setAccountOpen(true)} />
       </SafeAreaView>
     );
   }
@@ -195,10 +214,10 @@ function Shell() {
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={{ flex: 1 }}>
         {tab === 'home' && tasksOpen && <TasksScreen initialView={tasksView} onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
-        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onWeekly={() => setWeeklyOpen(true)} onNotifications={() => { setNotifFrom('inbox'); setAlertsTab('inbox'); setNotifView('inbox'); }} onHealth={setHealth} />}
+        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onWeekly={() => setWeeklyOpen(true)} onNotifications={() => openAlerts('inbox')} onComingUp={() => openAlerts('coming')} onSettings={() => setSettingsOpen(true)} onHealth={setHealth} />}
+        {tab === 'health' && <HealthScreen onOpen={setHealth} onDetails={() => setDetailsOpen(true)} />}
         {tab === 'today' && <TodayScreen onPlan={setPlanId} onReviewTomorrow={() => { setTasksView('tomorrow'); setTasksOpen(true); setTab('home'); }} />}
         {tab === 'insights' && <InsightsScreen onWeekly={() => setWeeklyOpen(true)} />}
-        {tab === 'settings' && <SettingsScreen onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} onExport={() => setExportOpen(true)} onAccount={() => setAccountOpen(true)} />}
       </View>
       <TabBar active={tab} onChange={goTab} onAdd={() => setAdding(true)} />
       <QuickAddSheet visible={adding} onClose={() => setAdding(false)} />

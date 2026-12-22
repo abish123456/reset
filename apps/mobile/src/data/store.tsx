@@ -11,6 +11,7 @@ import {
   drinkKey, drinksOn, totalMl, mergeWaterSettings, waterTarget, type Drink, type WaterSettings, type WaterTarget,
   isNight, mergeSleepSettings, nightFromTimes, sleepKey, type SleepNight, type SleepSettings,
   scheduleAlarm, type Alarm,
+  mergeProfileDetails, mergeHomeModules, sortPlaces, type ProfileDetails, type Place, type HomeModules,
   type CloseDayInput, type DayRecord, type Expense, type ExpenseCategory, type MoneySettings, type PauseTag, type PayMethod, type PurchasePause, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
@@ -66,6 +67,17 @@ interface Store {
   alarms: Alarm[];
   saveAlarm(alarm: Omit<Alarm, 'date' | 'id'> & { id?: string }): Promise<void>;
   removeAlarm(id: string): Promise<void>;
+  /** Office days and hours, height, town. */
+  details: ProfileDetails;
+  setDetails(patch: Partial<ProfileDetails>): Promise<void>;
+  places: Place[];
+  savePlace(place: Omit<Place, 'id'> & { id?: string }): Promise<void>;
+  removePlace(id: string): Promise<void>;
+  /** Which parts show on Home. */
+  modules: HomeModules;
+  setModules(patch: Partial<HomeModules>): Promise<void>;
+  /** The goals picked at the start; up to three. */
+  setProfileGoals(goals: string[]): Promise<void>;
   /** Reminders and alarms still to come, soonest first. */
   upcoming: PlannedNotification[];
   /** Confirm, snooze or skip a reminder: the one place every module's answers go through. */
@@ -228,6 +240,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [inBedSince, setInBedSince] = useState<string | null>(null);
   const [nights, setNights] = useState<Record<string, SleepNight>>({});
   const [alarms, setAlarms] = useState<Alarm[]>([]);
+  const [details, setDetailsState] = useState<ProfileDetails>(() => mergeProfileDetails(null));
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [modules, setModulesState] = useState<HomeModules>(() => mergeHomeModules(null));
   const [upcoming, setUpcoming] = useState<PlannedNotification[]>([]);
   const [answered, setAnswered] = useState<string[]>([]);
   const answeredRef = useRef<string[]>([]);
@@ -304,6 +319,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSleepState(mergeSleepSettings(all['sleep.settings'] as Partial<SleepSettings> | undefined));
       setNights(savedNights);
       setAlarms((all['alarms'] as Alarm[] | undefined) ?? []);
+      setDetailsState(mergeProfileDetails(all['profile.details'] as Partial<ProfileDetails> | undefined));
+      setPlaces((all['places'] as Place[] | undefined) ?? []);
+      setModulesState(mergeHomeModules(all['home.modules'] as Partial<HomeModules> | undefined));
       setDayRecord(savedDay);
       setLeaveDays(savedLeave);
       setFocusSessions(savedFocus);
@@ -486,7 +504,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord, weekClosed: weekly?.weekStart === weekStart(today),
         water: { drunkMl: drunk, targetMl: target, cupMl: waterSettings.cupMl, lastDrinkAt: drinks.filter((d) => d.id !== 'earlier').at(-1)?.at ?? null },
         alarms,
-        sleep: { settings: sleepSettings, inBed: !!inBedSince, lastWakeDay: nights[today] ? today : null },
+        sleep: { settings: sleepSettings, inBed: !!inBedSince, lastWakeDay: nights[today] ? today : null, officeDays: details.officeDays },
         answered,
       };
       const plan = planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]);
@@ -498,7 +516,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, answered, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details.officeDays, answered, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -600,6 +618,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAlarms(next);
         await repo.current!.setSetting('alarms', next);
         if (alarm.on && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
+      details, places, modules,
+      async setDetails(patch) {
+        const next = { ...details, ...patch };
+        setDetailsState(next);
+        await repo.current!.setSetting('profile.details', next);
+      },
+      async savePlace(input) {
+        const place = { ...input, id: input.id ?? Crypto.randomUUID() };
+        const next = sortPlaces([...places.filter((p) => p.id !== place.id), place]);
+        setPlaces(next);
+        await repo.current!.setSetting('places', next);
+      },
+      async removePlace(id) {
+        const next = places.filter((p) => p.id !== id);
+        setPlaces(next);
+        await repo.current!.setSetting('places', next);
+      },
+      async setModules(patch) {
+        const next = { ...modules, ...patch };
+        setModulesState(next);
+        await repo.current!.setSetting('home.modules', next);
+      },
+      async setProfileGoals(goals) {
+        const next = { doneAt: new Date().toISOString(), skipped: false, ...profile, goals };
+        setProfile(next);
+        await repo.current!.setSetting('profile.onboarding', next);
       },
       async removeAlarm(id) {
         const next = alarms.filter((a) => a.id !== id);
@@ -946,7 +991,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
+  }, [ready, error, tasks, skips, today, badDay, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

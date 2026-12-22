@@ -1,0 +1,58 @@
+import { durationLabel, sleptMin, volumeLabel } from '@reset/core';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
+import { useStore } from '../data/store';
+import { useSleepNow } from '../data/useSleepNow';
+import { color, font, radius, space } from '../theme';
+
+export function HealthScreen({ onOpen, onDetails }: { onOpen: (place: 'water' | 'sleep') => void; onDetails: () => void }) {
+  const store = useStore();
+  const sleep = useSleepNow(() => onOpen('sleep'));
+  const done = Math.min(1, store.waterMl / store.waterTarget.ml);
+  return (
+    <ScrollView style={s.page} contentContainerStyle={s.content}>
+      <ScreenTitle overline="Water and sleep" title="Health" />
+
+      <Card>
+        <Overline>Water</Overline>
+        <Text style={s.big}>{volumeLabel(store.waterMl)} <Text style={s.of}>of {volumeLabel(store.waterTarget.ml)}</Text></Text>
+        <View style={s.bar}><View style={[s.fill, { width: `${done * 100}%` }]} /></View>
+        <Button icon="plus" label={`Add ${volumeLabel(store.waterSettings.cupMl)}`} onPress={() => store.addWater()} />
+        <Button kind="soft" label="Target, cups and reminders" onPress={() => onOpen('water')} />
+      </Card>
+
+      <Card>
+        <Overline>Sleep</Overline>
+        <Text style={s.big}>{sleep.night ? durationLabel(sleptMin(sleep.night)) : 'No record'} <Text style={s.of}>last night</Text></Text>
+        <Text style={s.small}>{store.inBedSince ? sleep.line : `${sleep.bedBy} for ${durationLabel(store.sleepSettings.goalMin)} of sleep.`}</Text>
+        {sleep.action
+          ? <Button icon={store.inBedSince ? 'sun' : 'moon'} label={sleep.action.label} onPress={sleep.action.run} />
+          : <Button icon="moon" label="Going to bed" onPress={store.goToBed} />}
+        <Button kind="soft" label="Nights and schedule" onPress={() => onOpen('sleep')} />
+      </Card>
+
+      <Card>
+        <Pressable onPress={onDetails} accessibilityRole="button" accessibilityLabel="My details" style={s.row}>
+          <Icon name="user" size={20} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>My details</Text>
+            <Text style={s.small}>Weight, height and wake times</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
+      </Card>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.bg },
+  content: { padding: space.lg, paddingTop: space.xl, gap: space.md, paddingBottom: 32, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  big: { fontSize: 28, fontWeight: '700', color: color.text },
+  of: { fontSize: font.body, fontWeight: '500', color: color.text2 },
+  bar: { height: 8, borderRadius: radius.md, backgroundColor: color.muted, overflow: 'hidden' },
+  fill: { height: 8, backgroundColor: color.ok },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
+  body: { fontSize: font.body, color: color.text },
+  small: { fontSize: font.small, color: color.text2 },
+});

@@ -1,4 +1,4 @@
-import { addDays, bedtimeBefore, clockLabel, dayLabel, durationLabel, sleepStats, sleptMin, type SleepNight } from '@reset/core';
+import { addDays, bedtimeBefore, clockLabel, dayLabel, durationLabel, isFreeDay, sleepStats, sleptMin, type SleepNight } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { BackButton, Button, Card, Icon, Overline, Pills, ScreenTitle } from '../components/ui';
@@ -13,7 +13,7 @@ export function SleepScreen({ onBack }: { onBack: () => void }) {
   const store = useStore();
   const s = store.sleepSettings;
   const last = store.nights[store.today];
-  const tonight = bedtimeBefore(addDays(store.today, 1), s, store.leaveDays);
+  const tonight = bedtimeBefore(addDays(store.today, 1), s, store.leaveDays, store.details.officeDays);
   const week = Array.from({ length: 7 }, (_, i) => addDays(store.today, -i));
   const recorded = week.map((d) => store.nights[d]).filter((n): n is SleepNight => !!n);
   const stats = sleepStats(recorded, s.goalMin);
@@ -39,7 +39,7 @@ export function SleepScreen({ onBack }: { onBack: () => void }) {
   };
   const clockAlarm = async () => {
     const day = addDays(store.today, 1);
-    const free = store.leaveDays.includes(day) || [0, 6].includes(new Date(`${day}T12:00:00`).getDay());
+    const free = isFreeDay(day, store.leaveDays, store.details.officeDays);
     setNote((await setClockAlarm(free ? s.freeWakeTime : s.wakeTime, 'RE:SET wake up')) ? null : 'Could not open the clock app. Set the alarm there yourself.');
   };
 
@@ -107,8 +107,8 @@ export function SleepScreen({ onBack }: { onBack: () => void }) {
         <Overline>Your schedule</Overline>
         <Text style={st.small}>Sleep goal</Text>
         <Pills label="Sleep goal" value={s.goalMin} onChange={(v) => store.setSleepSettings({ goalMin: v })} options={[390, 420, 450, 480, 510, 540].map((m) => ({ value: m, label: durationLabel(m) }))} />
-        <TimePicker label="Wake on working days" value={s.wakeTime} onChange={(v) => store.setSleepSettings({ wakeTime: v })} />
-        <TimePicker label="Wake on weekends and leave days" value={s.freeWakeTime} onChange={(v) => store.setSleepSettings({ freeWakeTime: v })} />
+        <TimePicker label="Wake on office days" value={s.wakeTime} onChange={(v) => store.setSleepSettings({ wakeTime: v })} />
+        <TimePicker label="Wake on days off and leave days" value={s.freeWakeTime} onChange={(v) => store.setSleepSettings({ freeWakeTime: v })} />
         <View style={st.rowBetween}>
           <View style={{ flex: 1 }}>
             <Text style={st.body}>Wind-down reminder</Text>

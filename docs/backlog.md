@@ -12,7 +12,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] Install Rust so the desktop shell can build
 
 ## M1. Daily loop on one phone, no accounts (offline only)
-- [x] S  Navigation: tab bar (Home, Today, Quick add, Insights, Settings). Today and Insights are placeholders
+- [x] S  Navigation: tab bar (Home, Day, Quick add, Health, Insights). Settings is a gear on Home
 - [x] M  Local database with `expo-sqlite` on phones, browser storage on web/desktop; repository layer in `@reset/core` tested against real SQLite
 - [x] M  Home: What now, Big 3, missed card, water tile, Bad Day Mode. Review button on the missed card done. Still to do: Focus and Spent tiles (need M2), notification bell
 - [x] M  Today: plan vs reality timeline. Tasks get a start time and length (Plan it); finished tasks are drawn ending when ticked off, their length shows once time tracking exists (M2 Focus)
@@ -30,6 +30,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Own alarms (once or on chosen weekdays). A loud notification, NOT a ringing full-screen alarm yet; no choice of sound or vibration
 - [x] M  Water in ml: each drink recorded and removable, cup sizes, target from weight, exercise and a hot day or your own number. The hot day is ticked by hand (no weather yet)
 - [x] M  Sleep: going to bed and "I'm up", add or fix a night, rating, last 7 days, average, sleep owed, steadiness, goal, work and free wake times, wind-down and wake reminders, and "set alarm in the clock app" on Android. No monthly view yet
+- [x] M  New layout (stage 4): Home as a dashboard (what now, next alert, water, sleep, Big 3 and habits, focus and money; Daily Reset on top in the evening), Health tab, "My details" (weight, height, town, office days and hours, wake times, goals, places), switches for what shows on Home. Office days decide which mornings use the working wake time. Places hold names and addresses only; location comes with travel. Browser-tested, NOT tried on a phone
 - [ ] S  Check on the phone (stage 0, paused on 22 Dec 2026): do reminders arrive on time with the app closed, do the three buttons work, is the alarm sound loud enough, does the clock-app button fill in the time. Needs a new APK; none of the last changes are compiled for Android yet
 
 ## M2. Money, focus, privacy

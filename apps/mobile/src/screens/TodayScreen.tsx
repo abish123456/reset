@@ -1,4 +1,4 @@
-import { buildToday, formatDuration, formatTime, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
+import { buildToday, formatDuration, formatTime, isOfficeDay, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, Icon, Overline, ScreenTitle } from '../components/ui';
@@ -32,6 +32,8 @@ export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: str
   const showNow = nowMin >= view.windowStart && nowMin <= view.windowEnd;
   const empty = view.planned.length === 0 && view.recorded.length === 0;
   const y = (min: number) => ((min - view.windowStart) / 60) * HOUR_H;
+  const { officeStart, officeEnd, officeDays } = store.details;
+  const office = officeStart && officeEnd && isOfficeDay(store.today, officeDays, store.leaveDays) ? `Office ${officeStart} to ${officeEnd}` : null;
 
   const lane = (blocks: LaidOutBlock[], press: boolean) => (
     <View style={[s.lane, { height }]}>
@@ -59,7 +61,7 @@ export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: str
     <ScrollView style={s.page} contentContainerStyle={s.content}>
       <ScreenTitle
         overline={longDate(now)}
-        title="Today"
+        title="Your day"
         right={
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.cap}>Planned {formatDuration(view.plannedMin)}</Text>
@@ -67,6 +69,8 @@ export function TodayScreen({ onPlan, onReviewTomorrow }: { onPlan: (taskId: str
           </View>
         }
       />
+
+      {office ? <Text style={s.cap}>{office}</Text> : null}
 
       {load.over ? (
         <Card tone="warn" style={s.rowBetween}>

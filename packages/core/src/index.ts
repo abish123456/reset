@@ -23,3 +23,4 @@ export * from './sync';
 export * from './water';
 export * from './sleep';
 export * from './alarms';
+export * from './profile';

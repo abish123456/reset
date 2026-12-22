@@ -1,14 +1,15 @@
 /** Sleep from two taps, "Going to bed" and "I'm up". A night belongs to the day you wake on. */
 import { weekdayOf } from './dates';
+import { DEFAULT_OFFICE_DAYS } from './profile';
 
 /** Time taken off each night for falling asleep. */
 export const FALL_ASLEEP_MIN = 15;
 
 export interface SleepSettings {
   goalMin: number;
-  /** Wake time on working days, "HH:MM". */
+  /** Wake time on office days, "HH:MM". */
   wakeTime: string;
-  /** Wake time on weekends and leave days. */
+  /** Wake time on days off and leave days. */
   freeWakeTime: string;
   bedReminder: boolean;
   wakeReminder: boolean;
@@ -44,13 +45,13 @@ export function nightFromTimes(wakeDay: string, bed: string, wake: string): { be
   return { bedAt, wakeAt };
 }
 
-export const isFreeDay = (day: string, leaveDays: string[]) => weekdayOf(day) === 0 || weekdayOf(day) === 6 || leaveDays.includes(day);
+export const isFreeDay = (day: string, leaveDays: string[], officeDays: number[] = DEFAULT_OFFICE_DAYS) => !officeDays.includes(weekdayOf(day)) || leaveDays.includes(day);
 
-export const wakeTimeOn = (day: string, s: SleepSettings, leaveDays: string[]) => (isFreeDay(day, leaveDays) ? s.freeWakeTime : s.wakeTime);
+export const wakeTimeOn = (day: string, s: SleepSettings, leaveDays: string[], officeDays?: number[]) => (isFreeDay(day, leaveDays, officeDays) ? s.freeWakeTime : s.wakeTime);
 
 /** When to be in bed to sleep the goal before waking on `wakeDay`. */
-export function bedtimeBefore(wakeDay: string, s: SleepSettings, leaveDays: string[]): Date {
-  const wake = new Date(`${wakeDay}T${wakeTimeOn(wakeDay, s, leaveDays)}:00`);
+export function bedtimeBefore(wakeDay: string, s: SleepSettings, leaveDays: string[], officeDays?: number[]): Date {
+  const wake = new Date(`${wakeDay}T${wakeTimeOn(wakeDay, s, leaveDays, officeDays)}:00`);
   return new Date(wake.getTime() - (s.goalMin + FALL_ASLEEP_MIN) * 60_000);
 }
 

@@ -1,38 +1,9 @@
 import { CUP_CHOICES, clockLabel, volumeLabel, type NotificationSettings } from '@reset/core';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TextInput, View, Pressable } from 'react-native';
-import { BackButton, Button, Card, Icon, Overline, Pills, ScreenTitle } from '../components/ui';
+import { ScrollView, StyleSheet, Switch, Text, View, Pressable } from 'react-native';
+import { BackButton, Button, Card, Icon, NumberField, Overline, Pills, ScreenTitle } from '../components/ui';
 import { TimeStepper } from '../components/TimeStepper';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
-
-/** A whole number typed by hand, saved when it is sensible. Empty clears it. */
-function NumberField({ label, value, unit, min, max, onSave }: { label: string; value: number | null; unit: string; min: number; max: number; onSave: (n: number | null) => void }) {
-  const [text, setText] = useState<string | null>(null);
-  const shown = text ?? (value === null ? '' : String(value));
-  const n = Number(shown);
-  const bad = shown.trim() !== '' && !(n >= min && n <= max);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={s.small}>{label}</Text>
-      <View style={s.fieldRow}>
-        <TextInput
-          value={shown} keyboardType="number-pad" accessibilityLabel={label} style={s.field} placeholder="Not set" placeholderTextColor={color.text2}
-          onChangeText={(v) => {
-            const clean = v.replace(/[^0-9]/g, '');
-            setText(clean);
-            const num = Number(clean);
-            if (!clean) onSave(null);
-            else if (num >= min && num <= max) onSave(num);
-          }}
-          onBlur={() => setText(null)}
-        />
-        <Text style={s.small}>{unit}</Text>
-      </View>
-      {bad ? <Text style={s.small}>Between {min} and {max}.</Text> : null}
-    </View>
-  );
-}
 
 export function WaterScreen({ onBack }: { onBack: () => void }) {
   const store = useStore();
@@ -138,6 +109,4 @@ const s = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   body: { fontSize: font.body, color: color.text },
   small: { fontSize: font.small, color: color.text2 },
-  fieldRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  field: { flex: 1, fontSize: font.body, color: color.text, backgroundColor: color.muted, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
 });

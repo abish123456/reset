@@ -3,15 +3,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color } from '../theme';
 import { Icon, type IconName } from './ui';
 
-export type TabKey = 'home' | 'today' | 'insights' | 'settings';
+export type TabKey = 'home' | 'today' | 'health' | 'insights';
 
 const LEFT: Array<{ key: TabKey; label: string; icon: IconName }> = [
   { key: 'home', label: 'Home', icon: 'home' },
-  { key: 'today', label: 'Today', icon: 'check-square' },
+  { key: 'today', label: 'Day', icon: 'calendar' },
 ];
 const RIGHT: Array<{ key: TabKey; label: string; icon: IconName }> = [
+  { key: 'health', label: 'Health', icon: 'heart' },
   { key: 'insights', label: 'Insights', icon: 'bar-chart-2' },
-  { key: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 export function TabBar({ active, onChange, onAdd }: { active: TabKey; onChange: (k: TabKey) => void; onAdd: () => void }) {

@@ -109,7 +109,7 @@ export interface PlanContext {
   water?: { drunkMl: number; targetMl: number; cupMl: number; lastDrinkAt: string | null };
   /** The person's own alarms. */
   alarms?: Alarm[];
-  sleep?: { settings: SleepSettings; inBed: boolean; lastWakeDay: string | null };
+  sleep?: { settings: SleepSettings; inBed: boolean; lastWakeDay: string | null; officeDays?: number[] };
   /** Reminders already answered, as `answeredId` values, so they are not sent again. */
   answered?: string[];
 }
@@ -247,11 +247,11 @@ function alarmAndSleepPlan(ctx: PlanContext): PlannedNotification[] {
     if (!sleep) continue;
     const s = sleep.settings;
     if (s.wakeReminder && sleep.lastWakeDay !== day) {
-      add({ key: `wake:${day}`, kind: 'wake', title: 'Good morning', body: 'Tap when you are up.' }, atTime(day, wakeTimeOn(day, s, ctx.leaveDays)));
+      add({ key: `wake:${day}`, kind: 'wake', title: 'Good morning', body: 'Tap when you are up.' }, atTime(day, wakeTimeOn(day, s, ctx.leaveDays, sleep.officeDays)));
     }
     // The reminder on this evening is for waking the next day.
     if (s.bedReminder && !(i === 0 && sleep.inBed)) {
-      const bed = bedtimeBefore(addDays(day, 1), s, ctx.leaveDays);
+      const bed = bedtimeBefore(addDays(day, 1), s, ctx.leaveDays, sleep.officeDays);
       add({ key: `bed:${day}`, kind: 'bedtime', title: 'Time to wind down', body: `Bed by ${clockLabel(bed.toISOString())} for ${durationLabel(s.goalMin)} of sleep.` }, new Date(bed.getTime() - s.windDownMin * 60_000));
     }
   }
