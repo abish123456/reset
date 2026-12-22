@@ -7,3 +7,4 @@ export * from './attendance';
 export * from './dates';
 export * from './repo';
 export * from './taskOps';
+export * from './dailyReset';

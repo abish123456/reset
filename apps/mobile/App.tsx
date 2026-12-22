@@ -7,6 +7,7 @@ import { SkipSheet } from './src/components/SkipSheet';
 import { TaskActionsSheet } from './src/components/TaskActionsSheet';
 import { TabBar, type TabKey } from './src/components/TabBar';
 import { StoreProvider, useStore } from './src/data/store';
+import { DailyResetScreen } from './src/screens/DailyResetScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { Placeholder } from './src/screens/Placeholder';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -18,6 +19,7 @@ function Shell() {
   const [tab, setTab] = useState<TabKey>('home');
   const [adding, setAdding] = useState(false);
   const [tasksOpen, setTasksOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [skipId, setSkipId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
   const goTab = (k: TabKey) => { setTasksOpen(false); setTab(k); };
@@ -28,11 +30,18 @@ function Shell() {
   if (!store.ready) {
     return <View style={s.center}><ActivityIndicator color={color.accent} /></View>;
   }
+  if (resetOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <DailyResetScreen onClose={() => setResetOpen(false)} />
+      </SafeAreaView>
+    );
+  }
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={{ flex: 1 }}>
         {tab === 'home' && tasksOpen && <TasksScreen onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
-        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => setTasksOpen(true)} onWhy={setSkipId} />}
+        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => setTasksOpen(true)} onWhy={setSkipId} onReset={() => setResetOpen(true)} />}
         {tab === 'today' && <Placeholder overline="Plan vs reality" title="Today" note="The day timeline arrives in the next M1 step." />}
         {tab === 'insights' && <Placeholder overline="Patterns, not verdicts" title="Insights" note="Insights need a few days of data first. They arrive in M2." />}
         {tab === 'settings' && <SettingsScreen />}

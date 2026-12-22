@@ -85,10 +85,15 @@ describe('what now', () => {
     expect(pickWhatNow(tasks, { badDay: true, today })?.id).toBe('b');
     expect(pickWhatNow([task({ id: 'a' })], { badDay: true, today })).toBeNull();
   });
+  it('does not suggest a task planned for a later day', () => {
+    const tasks = [task({ id: 'a', dueDate: '2026-12-22', essential: true }), task({ id: 'b' })];
+    expect(pickWhatNow(tasks, { badDay: false, today })?.id).toBe('b');
+    expect(pickWhatNow([tasks[0]!], { badDay: false, today })).toBeNull();
+  });
   it('big three respects bad day mode and the cap', () => {
     const tasks = ['a', 'b', 'c', 'd'].map((id) => task({ id, big: true, essential: id === 'a' }));
-    expect(bigThree(tasks, { badDay: false })).toHaveLength(3);
-    expect(bigThree(tasks, { badDay: true }).map((t) => t.id)).toEqual(['a']);
+    expect(bigThree(tasks, { badDay: false, today })).toHaveLength(3);
+    expect(bigThree(tasks, { badDay: true, today }).map((t) => t.id)).toEqual(['a']);
   });
 });
 

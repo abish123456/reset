@@ -1,6 +1,6 @@
 import {
-  applySkip, complete, localDay, missedToday, moveToTomorrow, park, pickWhatNow, reopen, splitTasks, topReason, unpark,
-  type Repo, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
+  applySkip, complete, localDay, missedToday, moveToTomorrow, park, pickWhatNow, planCloseDay, reopen, scorecard, splitTasks, topReason, unpark,
+  type CloseDayInput, type DayRecord, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -28,6 +28,12 @@ interface Store {
   /** The task "What now" suggests, honouring "Show another". */
   whatNow: Task | null;
   missed: Task[];
+  /** Today's numbers for the Daily Reset. */
+  scorecard: Scorecard;
+  /** Set once the day has been closed. */
+  dayRecord: DayRecord | null;
+  /** Move, park or drop what is still open, set tomorrow's Big 3 and mark the day closed. */
+  closeDay(input: CloseDayInput): Promise<void>;
   addTask(input: NewTask): Promise<void>;
   toggleDone(id: string): Promise<void>;
   startTask(id: string): Promise<void>;
@@ -58,6 +64,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [badDay, setBadDayState] = useState(false);
   const [water, setWater] = useState(0);
   const [skipped, setSkipped] = useState<string[]>([]);
+  const [dayRecord, setDayRecord] = useState<DayRecord | null>(null);
   const today = localDay(new Date());
 
   useEffect(() => {
@@ -73,6 +80,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSkips(await r.listSkips());
         setBadDayState((await r.getSetting<boolean>('badDay')) ?? false);
         setWater((await r.getSetting<number>(`water:${today}`)) ?? 0);
+        setDayRecord((await r.getSetting<DayRecord>(`reset:${today}`)) ?? null);
         setReady(true);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -98,6 +106,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       lists: splitTasks(tasks, today),
       top: topReason(skips),
       missed: missedToday(tasks),
+      scorecard: scorecard(tasks, skips, today),
+      dayRecord,
       async addTask({ title, big = false, estimateMin = null }) {
         const t = title.trim();
         if (!t) return;
@@ -129,13 +139,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setBadDayState(on);
         setSkipped([]);
       },
+      async closeDay(input) {
+        const r = repo.current!;
+        const now = new Date();
+        const plan = planCloseDay(tasks, input, { today, now, newId: () => Crypto.randomUUID() });
+        for (const t of plan.save) await r.saveTask(t);
+        for (const id of plan.drop) await r.deleteTask(id, now);
+        await r.setSetting(`reset:${today}`, plan.record);
+        const byId = new Map(plan.save.map((t) => [t.id, t]));
+        setTasks((ts) => {
+          const kept = ts.filter((t) => !plan.drop.includes(t.id)).map((t) => byId.get(t.id) ?? t);
+          return [...kept, ...plan.save.filter((t) => !ts.some((x) => x.id === t.id))];
+        });
+        setDayRecord(plan.record);
+      },
       async addWater() {
         const next = Math.min(WATER_GOAL, water + 1);
         await repo.current!.setSetting(`water:${today}`, next);
         setWater(next);
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, water, skipped, persist]);
+  }, [ready, error, tasks, skips, today, badDay, water, skipped, dayRecord, persist]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

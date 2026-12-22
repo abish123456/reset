@@ -14,10 +14,10 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void }) {
   const store = useStore();
   const now = new Date();
-  const big = bigThree(store.tasks, { badDay: store.badDay });
+  const big = bigThree(store.tasks, { badDay: store.badDay, today: store.today });
   const doneBig = big.filter((t) => t.status === 'done').length;
   const hero = store.whatNow;
 
@@ -86,6 +86,23 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy }: { onAdd: () => void; o
               <Text style={[s.warnSub, { textDecorationLine: 'underline', fontWeight: '600' }]}>Why?</Text>
             </Pressable>
           ))}
+          <Button kind="soft" label="Review in Daily Reset" onPress={onReset} />
+        </Card>
+      ) : null}
+
+      {store.dayRecord ? (
+        <Card style={s.rowBetween}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.rowText}>Day closed</Text>
+            <Text style={s.small}>Tomorrow's plan is set. Rest well.</Text>
+          </View>
+          <Pressable onPress={onReset} accessibilityRole="button" accessibilityLabel="See tomorrow's plan"><Text style={s.link}>See plan</Text></Pressable>
+        </Card>
+      ) : now.getHours() >= 18 ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.rowText}>Ready to close the day?</Text>
+          <Text style={s.small}>Daily Reset takes about 2 minutes. Open items move on, nothing is lost.</Text>
+          <Button label="Start Daily Reset" onPress={onReset} />
         </Card>
       ) : null}
 

@@ -1,3 +1,4 @@
+import { localDay } from './dates';
 import type { Task } from './types';
 
 export interface WhatNowOptions {
@@ -8,9 +9,16 @@ export interface WhatNowOptions {
 
 const open = (t: Task) => t.status !== 'done' && !t.parked;
 
-/** Today's Big 3: tasks flagged big, not parked, essentials only on a bad day. */
-export function bigThree(tasks: Task[], opts: Pick<WhatNowOptions, 'badDay'>): Task[] {
-  return tasks.filter((t) => t.big && !t.parked && (!opts.badDay || t.essential)).slice(0, 3);
+/**
+ * Today's Big 3: tasks flagged big, not parked, essentials only on a bad day.
+ * Tasks due after today wait for their day, and tasks finished on an earlier day drop off.
+ */
+export function bigThree(tasks: Task[], opts: WhatNowOptions): Task[] {
+  const onToday = (t: Task) => {
+    if (t.status === 'done') return t.completedAt !== null && localDay(new Date(t.completedAt)) === opts.today;
+    return t.dueDate === null || t.dueDate <= opts.today;
+  };
+  return tasks.filter((t) => t.big && !t.parked && onToday(t) && (!opts.badDay || t.essential)).slice(0, 3);
 }
 
 /**
@@ -18,7 +26,8 @@ export function bigThree(tasks: Task[], opts: Pick<WhatNowOptions, 'badDay'>): T
  * On a bad day only essential tasks are considered.
  */
 export function pickWhatNow(tasks: Task[], opts: WhatNowOptions): Task | null {
-  const pool = tasks.filter((t) => open(t) && (!opts.badDay || t.essential));
+  // Tasks planned for a later day wait for it, so "move to tomorrow" really takes them off today's card.
+  const pool = tasks.filter((t) => open(t) && (t.dueDate === null || t.dueDate <= opts.today) && (!opts.badDay || t.essential));
   if (pool.length === 0) return null;
   const score = (t: Task): number => {
     let s = 0;
