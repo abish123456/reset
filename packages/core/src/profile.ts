@@ -50,12 +50,13 @@ export function sortPlaces(places: Place[]): Place[] {
 export interface HomeModules {
   office: boolean;
   water: boolean;
+  walking: boolean;
   sleep: boolean;
   focus: boolean;
   money: boolean;
 }
 
-export const mergeHomeModules = (saved: Partial<HomeModules> | null | undefined): HomeModules => ({ office: true, water: true, sleep: true, focus: true, money: true, ...(saved ?? {}) });
+export const mergeHomeModules = (saved: Partial<HomeModules> | null | undefined): HomeModules => ({ office: true, water: true, walking: true, sleep: true, focus: true, money: true, ...(saved ?? {}) });
 
 /** The next reminder or alarm within a day, for Home. */
 export function nextAlert(upcoming: PlannedNotification[], now: Date): PlannedNotification | null {

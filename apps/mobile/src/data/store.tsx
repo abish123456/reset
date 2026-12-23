@@ -8,6 +8,7 @@ import {
   addToGoal, hasGoal, applySkip, dueOccurrences, ruleFor, setRepeat, type RepeatChoice, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
   type WeekSummary, type WeeklyChange, type WeeklyRecord,
   answeredId, inboxId, snoozeAgain, type Answer,
+  daySteps, mergeWalkSettings, stepsKey, walkKey, walkedMin, walksOn, type Walk, type WalkSettings,
   drinkKey, drinksOn, totalMl, mergeWaterSettings, waterTarget, type Drink, type WaterSettings, type WaterTarget,
   isNight, mergeSleepSettings, nightFromTimes, sleepKey, type SleepNight, type SleepSettings,
   scheduleAlarm, type Alarm,
@@ -21,6 +22,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { authService } from './authService';
 import { openRepo } from './db';
 import * as notify from './notify';
+import { askStepAccess, canCountSteps, hasStepAccess, stepsBetween } from './steps';
 import * as deviceAuth from './deviceAuth';
 import { transportFor } from './syncTransport';
 import { saveTextFile } from './saveFile';
@@ -47,6 +49,23 @@ interface Store {
   top: ReturnType<typeof topReason>;
   today: string;
   badDay: boolean;
+  /** Today's walks and step total, and the last seven days of totals, oldest first. */
+  walks: Walk[];
+  steps: { steps: number; from: 'phone' | 'walks' };
+  stepWeek: Array<{ day: string; steps: number }>;
+  walkSettings: WalkSettings;
+  /** When the walk going on now started, or null. */
+  walkStartedAt: string | null;
+  /** "unavailable": this device cannot count steps. "off": it can, once allowed. */
+  stepAccess: 'unavailable' | 'off' | 'on';
+  setWalkSettings(patch: Partial<WalkSettings>): Promise<void>;
+  connectSteps(): Promise<boolean>;
+  startWalk(): Promise<void>;
+  /** Keeps the walk. False if it was under a minute and so not kept. */
+  stopWalk(): Promise<boolean>;
+  cancelWalk(): Promise<void>;
+  addWalk(minutes: number): Promise<void>;
+  removeWalk(id: string): Promise<void>;
   /** Today's drinks, their total and the target. */
   drinks: Drink[];
   waterMl: number;
@@ -245,6 +264,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [skips, setSkips] = useState<SkipRecord[]>([]);
   const [badDay, setBadDayState] = useState(false);
   const [drinks, setDrinks] = useState<Drink[]>([]);
+  const [walkLog, setWalkLog] = useState<Record<string, Walk[]>>({});
+  const [stepCounts, setStepCounts] = useState<Record<string, number>>({});
+  const stepRef = useRef<Record<string, number>>({});
+  const [walkState, setWalkState] = useState<WalkSettings>(() => mergeWalkSettings(null));
+  const [walkStartedAt, setWalkStartedAt] = useState<string | null>(null);
   const [waterSettings, setWaterState] = useState<WaterSettings>(() => mergeWaterSettings(null));
   const [sleepSettings, setSleepState] = useState<SleepSettings>(() => mergeSleepSettings(null));
   const [inBedSince, setInBedSince] = useState<string | null>(null);
@@ -328,6 +352,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSkips(savedSkips);
       setBadDayState(savedBadDay);
       setDrinks(drinksOn(all, today));
+      const walked: Record<string, Walk[]> = {};
+      const counted: Record<string, number> = {};
+      for (let i = 0; i < 7; i++) {
+        const day = addDays(today, -i);
+        walked[day] = walksOn(all, day);
+        const n = all[stepsKey(day)];
+        if (typeof n === 'number') counted[day] = n;
+      }
+      setWalkLog(walked);
+      stepRef.current = counted;
+      setStepCounts(counted);
+      setWalkState(mergeWalkSettings(all['walk.settings'] as Partial<WalkSettings> | undefined));
       setWaterState(mergeWaterSettings(all['water.settings'] as Partial<WaterSettings> | undefined));
       setSleepState(mergeSleepSettings(all['sleep.settings'] as Partial<SleepSettings> | undefined));
       setNights(savedNights);
@@ -370,6 +406,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         answeredRef.current = (await r.getSetting<string[]>('notif.answered')) ?? [];
         setAnswered(answeredRef.current);
         setInBedSince((await r.getSetting<string>('sleep.inBed')) ?? null);
+        setWalkStartedAt((await r.getSetting<string>('walk.active')) ?? null);
         setPermission(await notify.getPermission());
         setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
         const savedLock = mergeLockSettings(await r.getSetting<Partial<LockSettings>>('lock.settings'));
@@ -469,6 +506,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { clearInterval(id); sub.remove(); };
   }, []);
 
+  /** Read the last week's steps from the phone and keep any total that has changed. */
+  const readSteps = useCallback(async () => {
+    if (!repo.current || !hasStepAccess()) return;
+    const now = new Date();
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(today, -i);
+      const from = new Date(`${day}T00:00:00`);
+      const to = i === 0 ? now : new Date(`${addDays(day, 1)}T00:00:00`);
+      const n = await stepsBetween(from, to);
+      if (n > 0 && n !== stepRef.current[day]) {
+        stepRef.current = { ...stepRef.current, [day]: n };
+        setStepCounts(stepRef.current);
+        await repo.current.setSetting(stepsKey(day), n);
+      }
+    }
+  }, [today]);
+  useEffect(() => { if (ready) void readSteps().catch(() => {}); }, [ready, tick, readSteps]);
+
   // Lock again after the app has been away for longer than the chosen time.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -517,7 +572,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const focusUntil = focusRun ? new Date(now.getTime() + leftSec(focusRun, now) * 1000) : null;
       const open = new Set(tasks.filter((t) => t.status !== 'done' && !t.parked).map((t) => t.id));
       const drunk = totalMl(drinks);
-      const target = waterTarget(waterSettings, today).ml;
+      const target = waterTarget(waterSettings, today, walkedMin(walkLog[today] ?? [])).ml;
       // A snoozed reminder is dropped once it no longer matters.
       const office = officeLog[today];
       const extras = snoozes.filter((s) => (s.taskId ? open.has(s.taskId)
@@ -542,7 +597,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -645,9 +700,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (t && t.status !== 'done') await persist(complete(t, now));
       }
     };
+    const todayWalks = walkLog[today] ?? [];
+    const keepWalk = async (start: Date, minutes: number, steps: number | null) => {
+      const day = localDay(start);
+      const walk = { id: Crypto.randomUUID(), at: start.toISOString(), minutes, steps };
+      await repo.current!.setSetting(walkKey(day, walk.id), { at: walk.at, minutes, steps });
+      setWalkLog((log) => ({ ...log, [day]: [...(log[day] ?? []), walk] }));
+    };
+    const endWalk = async () => {
+      await repo.current!.setSetting('walk.active', null);
+      setWalkStartedAt(null);
+    };
     return {
       syncStatus, syncNow,
-      drinks, waterMl: totalMl(drinks), waterTarget: waterTarget(waterSettings, today), waterSettings,
+      walks: todayWalks,
+      steps: daySteps(stepCounts[today], todayWalks),
+      stepWeek: Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((day) => ({ day, steps: daySteps(stepCounts[day], walkLog[day] ?? []).steps })),
+      walkSettings: walkState,
+      walkStartedAt,
+      stepAccess: !canCountSteps() ? 'unavailable' : hasStepAccess() ? 'on' : 'off',
+      async setWalkSettings(patch) {
+        const next = { ...walkState, ...patch };
+        setWalkState(next);
+        await repo.current!.setSetting('walk.settings', next);
+      },
+      async connectSteps() {
+        const granted = await askStepAccess();
+        if (granted) await readSteps();
+        setTick((n) => n + 1);
+        return granted;
+      },
+      async startWalk() {
+        const at = new Date().toISOString();
+        await repo.current!.setSetting('walk.active', at);
+        setWalkStartedAt(at);
+      },
+      async stopWalk() {
+        if (!walkStartedAt) return false;
+        const start = new Date(walkStartedAt);
+        const now = new Date();
+        const minutes = Math.round((now.getTime() - start.getTime()) / 60_000);
+        await endWalk();
+        if (minutes < 1) return false;
+        const counted = await stepsBetween(start, now).catch(() => 0);
+        await keepWalk(start, Math.min(minutes, 600), counted > 0 ? counted : null);
+        return true;
+      },
+      cancelWalk: endWalk,
+      async addWalk(minutes) {
+        await keepWalk(new Date(Date.now() - minutes * 60_000), minutes, null);
+      },
+      async removeWalk(id) {
+        // Kept with nothing in it, so other phones hear of it.
+        await repo.current!.setSetting(walkKey(today, id), { at: new Date().toISOString(), minutes: 0, steps: null });
+        setWalkLog((log) => ({ ...log, [today]: (log[today] ?? []).filter((w) => w.id !== id) }));
+      },
+      drinks, waterMl: totalMl(drinks), waterTarget: waterTarget(waterSettings, today, walkedMin(todayWalks)), waterSettings,
       sleepSettings, inBedSince, nights, alarms, upcoming, answer, addWater, goToBed, wakeUp,
       async removeDrink(id) {
         // The old glass count is cleared as a whole; a drink is kept with nothing in it, so other phones hear of it.
@@ -1060,7 +1168,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, drinks, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
+  }, [ready, error, tasks, skips, today, badDay, drinks, walkLog, stepCounts, walkState, walkStartedAt, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

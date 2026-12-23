@@ -1,17 +1,19 @@
-import { durationLabel, sleptMin, volumeLabel } from '@reset/core';
+import { distanceLabel, distanceM, durationLabel, sleptMin, stepGoal, stride, volumeLabel } from '@reset/core';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { useSleepNow } from '../data/useSleepNow';
 import { color, font, radius, space } from '../theme';
 
-export function HealthScreen({ onOpen, onDetails }: { onOpen: (place: 'water' | 'sleep') => void; onDetails: () => void }) {
+export function HealthScreen({ onOpen, onDetails }: { onOpen: (place: 'water' | 'sleep' | 'walk') => void; onDetails: () => void }) {
   const store = useStore();
   const sleep = useSleepNow(() => onOpen('sleep'));
   const done = Math.min(1, store.waterMl / store.waterTarget.ml);
+  const goal = stepGoal(store.walkSettings);
+  const metres = distanceM(store.steps.steps, stride(store.walkSettings, store.details.heightCm).cm);
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>
-      <ScreenTitle overline="Water and sleep" title="Health" />
+      <ScreenTitle overline="Water, walking and sleep" title="Health" />
 
       <Card>
         <Overline>Water</Overline>
@@ -19,6 +21,15 @@ export function HealthScreen({ onOpen, onDetails }: { onOpen: (place: 'water' | 
         <View style={s.bar}><View style={[s.fill, { width: `${done * 100}%` }]} /></View>
         <Button icon="plus" label={`Add ${volumeLabel(store.waterSettings.cupMl)}`} onPress={() => store.addWater()} />
         <Button kind="soft" label="Target, cups and reminders" onPress={() => onOpen('water')} />
+      </Card>
+
+      <Card>
+        <Overline>Walking</Overline>
+        <Text style={s.big}>{store.steps.steps.toLocaleString('en-IN')} <Text style={s.of}>of {goal.toLocaleString('en-IN')} steps</Text></Text>
+        <View style={s.bar}><View style={[s.fill, { width: `${Math.min(1, store.steps.steps / goal) * 100}%` }]} /></View>
+        <Text style={s.small}>About {distanceLabel(metres)}</Text>
+        <Button icon={store.walkStartedAt ? 'square' : 'play'} label={store.walkStartedAt ? 'Stop walk' : 'Start walk'} onPress={() => void (store.walkStartedAt ? store.stopWalk() : store.startWalk())} />
+        <Button kind="soft" label="Goal and walks" onPress={() => onOpen('walk')} />
       </Card>
 
       <Card>

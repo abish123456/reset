@@ -33,6 +33,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  New layout (stage 4): Home as a dashboard (what now, next alert, water, sleep, Big 3 and habits, focus and money; Daily Reset on top in the evening), Health tab, "My details" (weight, height, town, office days and hours, wake times, goals, places), switches for what shows on Home. Office days decide which mornings use the working wake time. Places hold names and addresses only; location comes with travel. Browser-tested, NOT tried on a phone
 - [x] M  Office and attendance (stage 5): In and Out on Home, the Office screen or the reminder; day types (office, home, half day, leave, holiday, week off); late and left early with a grace time; hours worked less breaks; month view with counts, any day editable; optional reminders at office hours. Leave is the same as a leave day everywhere. No location yet, so In is never suggested on arrival. Attendance is not in the CSV export yet. Browser-tested, NOT tried on a phone
 - [x] L  Ringing alarm (stage 6, Android): own alarms and the wake-up reminder ring on the alarm volume and vibrate until Done, Snooze or Skip, over the lock screen, for up to 5 minutes, and are set again after a restart. Small native module in `apps/mobile/modules/reset-alarm`. NOT tried on a phone; iQOO may also need "Show on lock screen" allowed
+- [x] M  Walking (stage 7): steps from Health Connect on Android 14 and later once allowed, walks timed or added by hand, distance from stride, daily goal with a suggestion, last 7 days, a Home row and Health card; timed and added walks raise the day's water target. No distance by location, and a step habit does not tick itself yet. Browser-tested and compiled for Android, NOT tried on a phone
 - [ ] S  Check on the phone: a short alarm test was reported working on 22 Dec 2026 (notification version). Still to see: the ringing screen when locked, after a restart and after many idle hours, and whether the clock-app button fills in the time
 
 ## M2. Money, focus, privacy
@@ -67,6 +68,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 ## M6. Private beta
 - [ ] M  Android build with EAS free tier, share with friends
 - [ ] S  Before any Play Store release: Google only allows the USE_EXACT_ALARM permission for alarm and calendar apps, so remove it or be ready to justify it
+- [ ] S  Before any Play Store release: Google asks for a declaration and a privacy policy for reading steps from Health Connect
 - [ ] S  Crash and feedback channel
 - [ ] S  Weekly "open the app" reminder so the free Supabase project does not pause
 

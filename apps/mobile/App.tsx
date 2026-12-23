@@ -20,6 +20,7 @@ import { NotificationSettingsScreen } from './src/screens/NotificationSettingsSc
 import { NotificationsScreen, type AlertsTab } from './src/screens/NotificationsScreen';
 import { SleepScreen } from './src/screens/SleepScreen';
 import { WaterScreen } from './src/screens/WaterScreen';
+import { WalkScreen } from './src/screens/WalkScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { MoneyScreen } from './src/screens/MoneyScreen';
 import { PauseScreen } from './src/screens/PauseScreen';
@@ -48,7 +49,7 @@ function Shell() {
   const [notifView, setNotifView] = useState<'inbox' | 'settings' | null>(null);
   const [notifFrom, setNotifFrom] = useState<'inbox' | 'settings'>('inbox');
   const [alertsTab, setAlertsTab] = useState<AlertsTab>('inbox');
-  const [health, setHealth] = useState<'water' | 'sleep' | null>(null);
+  const [health, setHealth] = useState<'water' | 'sleep' | 'walk' | null>(null);
   const [moneyOpen, setMoneyOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -174,7 +175,7 @@ function Shell() {
   if (health) {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
-        {health === 'water' ? <WaterScreen onBack={() => setHealth(null)} /> : <SleepScreen onBack={() => setHealth(null)} />}
+        {health === 'water' ? <WaterScreen onBack={() => setHealth(null)} /> : health === 'walk' ? <WalkScreen onBack={() => setHealth(null)} /> : <SleepScreen onBack={() => setHealth(null)} />}
       </SafeAreaView>
     );
   }

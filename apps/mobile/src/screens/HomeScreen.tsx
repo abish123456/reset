@@ -1,4 +1,4 @@
-import { FOCUS_GOAL_MIN, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, volumeLabel, type Task } from '@reset/core';
+import { FOCUS_GOAL_MIN, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
@@ -16,7 +16,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onHealth: (place: 'water' | 'sleep') => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -120,7 +120,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
-      {show.water || show.sleep || showOffice ? (
+      {show.water || show.walking || show.sleep || showOffice ? (
         <Card style={{ paddingVertical: space.sm, gap: 0 }}>
           {show.water ? (
             <View style={s.row}>
@@ -132,6 +132,18 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
                 </View>
               </Pressable>
               <Button kind="soft" label={`+ ${volumeLabel(store.waterSettings.cupMl)}`} onPress={() => store.addWater()} />
+            </View>
+          ) : null}
+          {show.walking ? (
+            <View style={s.row}>
+              <Pressable style={s.health} onPress={() => onHealth('walk')} accessibilityRole="button" accessibilityLabel={`Walking ${store.steps.steps} of ${stepGoal(store.walkSettings)} steps. Open Walking`}>
+                <Icon name="activity" size={20} />
+                <View>
+                  <Text style={s.rowText}>Walking</Text>
+                  <Text style={s.small}>{store.walkStartedAt ? `Walking since ${clockLabel(store.walkStartedAt)}` : `${store.steps.steps.toLocaleString('en-IN')} of ${stepGoal(store.walkSettings).toLocaleString('en-IN')} steps`}</Text>
+                </View>
+              </Pressable>
+              <Button kind="soft" label={store.walkStartedAt ? 'Stop' : 'Start'} onPress={() => void (store.walkStartedAt ? store.stopWalk() : store.startWalk())} />
             </View>
           ) : null}
           {show.sleep ? (

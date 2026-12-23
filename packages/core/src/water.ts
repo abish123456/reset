@@ -60,10 +60,12 @@ export const TARGET_MIN_ML = 1500;
 export const TARGET_MAX_ML = 4000;
 const USUAL_ML = 8 * GLASS_ML;
 
-export function waterTarget(s: WaterSettings, day: string): WaterTarget {
+export function waterTarget(s: WaterSettings, day: string, walkedMin = 0): WaterTarget {
   if (s.ownTargetMl) return { ml: s.ownTargetMl, lines: [{ label: 'Your own target', ml: s.ownTargetMl }], from: 'own', limited: false };
   const lines = [s.weightKg ? { label: `${s.weightKg} kg × 33 ml`, ml: Math.round(s.weightKg * 33) } : { label: 'Usual start, until you add your weight', ml: USUAL_ML }];
-  if (s.exerciseMin > 0) lines.push({ label: `${s.exerciseMin} min of exercise`, ml: Math.round((s.exerciseMin / 30) * 350) });
+  // Walks timed today count instead of the usual figure when they come to more, never on top of it.
+  const exercise = Math.max(s.exerciseMin, walkedMin);
+  if (exercise > 0) lines.push({ label: `${exercise} min of ${walkedMin > s.exerciseMin ? 'walking' : 'exercise'}`, ml: Math.round((exercise / 30) * 350) });
   if (s.hotDay === day) lines.push({ label: 'Hot day', ml: 500 });
   const sum = lines.reduce((n, l) => n + l.ml, 0);
   const ml = Math.min(TARGET_MAX_ML, Math.max(TARGET_MIN_ML, sum));
