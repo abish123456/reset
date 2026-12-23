@@ -30,10 +30,10 @@ export const openFullScreenSettings = (): void => ringer?.openFullScreenSettings
 // A channel's importance and sound cannot be changed once it exists, so a different one needs a new name.
 const CHANNEL = 'reminders-popup';
 const ALARM_CHANNEL = 'alarms';
-const isAlarm = (kind: NotifKind) => kind === 'alarm' || kind === 'wake';
+const isAlarm = (kind: NotifKind) => kind === 'alarm' || kind === 'wake' || kind === 'leave';
 
 /** The kinds that get Confirm, Snooze and Skip buttons. */
-const BUTTONS: NotifKind[] = ['reminder', 'follow-up', 'last-nudge', 'water', 'bedtime', 'wake', 'alarm', 'office-in', 'office-out'];
+const BUTTONS: NotifKind[] = ['reminder', 'follow-up', 'last-nudge', 'water', 'bedtime', 'wake', 'alarm', 'office-in', 'office-out', 'leave'];
 
 let ready: Promise<void> | null = null;
 /** One-time setup: how to show a notification while the app is open, the Android channels and the buttons. */

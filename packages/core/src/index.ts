@@ -26,3 +26,5 @@ export * from './alarms';
 export * from './profile';
 export * from './office';
 export * from './walking';
+export * from './travel';
+export * from './weather';

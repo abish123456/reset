@@ -9,7 +9,7 @@ import { color, font, radius, space } from '../theme';
 
 const ICON: Record<NotifKind, IconName> = {
   reminder: 'bell', 'follow-up': 'bell', 'last-nudge': 'bell', ritual: 'moon', missed: 'alert-circle', test: 'bell', pause: 'shopping-bag', weekly: 'flag', water: 'droplet',
-  bedtime: 'moon', wake: 'sun', alarm: 'clock', 'office-in': 'briefcase', 'office-out': 'briefcase',
+  bedtime: 'moon', wake: 'sun', alarm: 'clock', 'office-in': 'briefcase', 'office-out': 'briefcase', leave: 'navigation',
 };
 
 export type AlertsTab = 'inbox' | 'coming' | 'alarms';

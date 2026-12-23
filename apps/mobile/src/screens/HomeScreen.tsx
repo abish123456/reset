@@ -1,4 +1,4 @@
-import { FOCUS_GOAL_MIN, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, type Task } from '@reset/core';
+import { FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
@@ -16,7 +16,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice, onTravel }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onTravel: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -38,6 +38,14 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
   const officeLine = record?.out ? (workedMin(record) !== null ? `Worked ${durationLabel(workedMin(record)!)}` : `Out ${record.out}`)
     : record?.in ? `In ${record.in} · ${durationLabel(minutesIn)} so far`
     : store.details.officeStart ? `Starts ${store.details.officeStart}` : 'Not in yet';
+
+  const trip = store.trip;
+  const leave = store.details.officeStart && kind !== 'wfh' && !record?.in && (kind === null || isWorking(kind)) ? commuteLeave(store.trips, store.travel, store.details.officeStart) : null;
+  const travelled = travelTotals(store.trips.filter((t) => localDay(new Date(t.leftAt)) === store.today));
+  const travelLine = trip ? `On the way since ${clockLabel(trip.leftAt)}`
+    : leave && !travelled.minutes ? `Leave by ${fromMinutes(leave.at)}`
+    : travelled.minutes ? `${travelled.minutes} min today` : 'No trips yet';
+  const rain = rainSoon(store.weather, now);
 
   const tick = (t: Task) => (
     <Pressable key={t.id} onPress={() => store.toggleDone(t.id)} style={s.row} accessibilityRole="checkbox" accessibilityState={{ checked: t.status === 'done' }} accessibilityLabel={t.title}>
@@ -101,6 +109,12 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         )}
       </View>
 
+      {store.weather && store.weather.day === store.today ? (
+        <Text style={s.small} accessibilityLabel={`Weather in ${store.weather.town}`}>
+          {store.weather.town} · {store.weather.temp}°C, up to {store.weather.maxTemp}°C{rain !== null ? ` · rain likely (${rain}%)` : ''} · Weather by Open-Meteo
+        </Text>
+      ) : null}
+
       {alert ? (
         <Card style={{ gap: space.sm }}>
           <Pressable onPress={onComingUp} accessibilityRole="button" accessibilityLabel={`Next alert: ${alert.title} at ${clockLabel(alert.at)}. See what is coming up`} style={s.row}>
@@ -120,7 +134,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
-      {show.water || show.walking || show.sleep || showOffice ? (
+      {show.water || show.walking || show.travel || show.sleep || showOffice ? (
         <Card style={{ paddingVertical: space.sm, gap: 0 }}>
           {show.water ? (
             <View style={s.row}>
@@ -144,6 +158,18 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
                 </View>
               </Pressable>
               <Button kind="soft" label={store.walkStartedAt ? 'Stop' : 'Start'} onPress={() => void (store.walkStartedAt ? store.stopWalk() : store.startWalk())} />
+            </View>
+          ) : null}
+          {show.travel ? (
+            <View style={s.row}>
+              <Pressable style={s.health} onPress={onTravel} accessibilityRole="button" accessibilityLabel={`Travel. ${travelLine}. Open Travel`}>
+                <Icon name="navigation" size={20} />
+                <View>
+                  <Text style={s.rowText}>Travel</Text>
+                  <Text style={s.small}>{travelLine}</Text>
+                </View>
+              </Pressable>
+              <Button kind="soft" label={trip ? 'Arrived' : 'Go'} onPress={trip ? () => void store.arrive() : onTravel} />
             </View>
           ) : null}
           {show.sleep ? (

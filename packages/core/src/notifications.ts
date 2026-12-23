@@ -3,13 +3,14 @@ import { addDays, localDay } from './dates';
 import { planLadder } from './escalation';
 import { dueOccurrences } from './repeat';
 import { officeReminders, type OfficePlan } from './office';
+import { leaveReminder, type TravelPlan } from './travel';
 import { bedtimeBefore, durationLabel, wakeTimeOn, type SleepSettings } from './sleep';
 import { DEFAULT_NOTIFICATION_SETTINGS, type Id, type NotificationSettings, type PurchasePause, type Task } from './types';
 import { GLASS_ML, volumeLabel, waterMinutes } from './water';
 
-export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly' | 'water' | 'bedtime' | 'wake' | 'alarm' | 'office-in' | 'office-out';
+export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly' | 'water' | 'bedtime' | 'wake' | 'alarm' | 'office-in' | 'office-out' | 'leave';
 /** Where tapping an inbox item should take you. */
-export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'office' | 'none';
+export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'office' | 'travel' | 'none';
 
 /** The three answers every reminder and alarm takes. */
 export type Answer = 'confirm' | 'snooze' | 'skip';
@@ -21,6 +22,7 @@ export function confirmLabel(kind: NotifKind): string | null {
   if (kind === 'wake') return "I'm up";
   if (kind === 'office-in') return "I'm in";
   if (kind === 'office-out') return "I'm out";
+  if (kind === 'leave') return "I'm leaving";
   if (kind === 'reminder' || kind === 'follow-up' || kind === 'last-nudge' || kind === 'alarm') return 'Done';
   return null;
 }
@@ -31,6 +33,7 @@ export function moduleLabel(kind: NotifKind): string {
   if (kind === 'bedtime' || kind === 'wake') return 'Sleep';
   if (kind === 'alarm') return 'My alarm';
   if (kind === 'office-in' || kind === 'office-out') return 'Office';
+  if (kind === 'leave') return 'Travel';
   if (kind === 'pause') return 'Money';
   if (kind === 'ritual' || kind === 'weekly') return 'Review';
   return 'Tasks';
@@ -115,6 +118,7 @@ export interface PlanContext {
   alarms?: Alarm[];
   sleep?: { settings: SleepSettings; inBed: boolean; lastWakeDay: string | null; officeDays?: number[]; restDays?: string[] };
   office?: OfficePlan;
+  travel?: TravelPlan;
   /** Reminders already answered, as `answeredId` values, so they are not sent again. */
   answered?: string[];
 }
@@ -252,6 +256,10 @@ function alarmAndSleepPlan(ctx: PlanContext): PlannedNotification[] {
     if (ctx.office) {
       for (const r of officeReminders(day, ctx.office, ctx.leaveDays)) add({ key: r.key, kind: r.kind, title: r.title, body: r.body }, atTime(day, r.time));
     }
+    if (ctx.travel) {
+      const r = leaveReminder(day, ctx.travel, ctx.leaveDays, (iso) => localDay(new Date(iso)));
+      if (r) add({ key: r.key, kind: 'leave', title: r.title, body: r.body }, atTime(day, r.time));
+    }
     if (!sleep) continue;
     const s = sleep.settings;
     if (s.wakeReminder && sleep.lastWakeDay !== day) {
@@ -327,7 +335,7 @@ export function flushDue(inbox: InboxItem[], plan: PlannedNotification[], now: D
     // Water keeps one line a day in the inbox, the latest, so it never buries everything else.
     const id = inboxId(p);
     if (p.kind === 'water' && next.some((i) => i.id === id && i.at >= p.at)) continue;
-    const go: NotifTarget = p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'office-in' || p.kind === 'office-out' ? 'office' : p.kind === 'alarm' ? 'none' : 'today';
+    const go: NotifTarget = p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'office-in' || p.kind === 'office-out' ? 'office' : p.kind === 'leave' ? 'travel' : p.kind === 'alarm' ? 'none' : 'today';
     next = [...next.filter((i) => i.id !== id), { id, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go }];
     changed = true;
   }

@@ -41,7 +41,7 @@ export function DetailsScreen({ onBack }: { onBack: () => void }) {
         <NumberField label="Height" unit="cm" min={100} max={250} value={d.heightCm} onSave={(v) => store.setDetails({ heightCm: v })} />
         <Text style={s.small}>Town</Text>
         <TextInput value={town} onChangeText={(v) => { setTown(v); void store.setDetails({ town: v.trim() }); }} placeholder="Where you live" placeholderTextColor={color.text2} style={s.field} accessibilityLabel="Town" />
-        <Text style={s.small}>Weight sets your water target. Height and town are kept for walking and weather, which are not built yet.</Text>
+        <Text style={s.small}>Weight sets your water target, height gives walking distance, and your town is used for the weather. Only the town name is sent to get it.</Text>
       </Card>
 
       <Card>

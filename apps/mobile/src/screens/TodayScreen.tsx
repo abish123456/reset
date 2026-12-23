@@ -17,7 +17,7 @@ const TONE: Record<BlockTone, { bg: string; border: string; fg: string }> = {
 };
 
 /** Plan vs reality: what you planned (grey) next to what happened (coloured). */
-export function TodayScreen({ onPlan, onReviewTomorrow, onOffice }: { onPlan: (taskId: string) => void; onReviewTomorrow: () => void; onOffice: () => void }) {
+export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { onPlan: (taskId: string) => void; onReviewTomorrow: () => void; onOffice: () => void; onTravel: () => void }) {
   const store = useStore();
   const now = new Date();
   const view = useMemo(() => buildToday(store.tasks, store.skips, store.today), [store.tasks, store.skips, store.today]);
@@ -79,6 +79,14 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice }: { onPlan: (t
           <View style={{ flex: 1 }}>
             <Text style={s.strong}>Office and attendance</Text>
             <Text style={s.cap}>{office}</Text>
+          </View>
+          <Icon name="chevron-right" size={18} tint={color.text2} />
+        </Pressable>
+        <Pressable onPress={onTravel} accessibilityRole="button" accessibilityLabel="Travel. Open Travel" style={s.officeRow}>
+          <Icon name="navigation" size={20} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.strong}>Travel</Text>
+            <Text style={s.cap}>{store.trip ? 'A trip is going on' : 'Trips, usual times and when to leave'}</Text>
           </View>
           <Icon name="chevron-right" size={18} tint={color.text2} />
         </Pressable>

@@ -8,6 +8,7 @@ import {
   addToGoal, hasGoal, applySkip, dueOccurrences, ruleFor, setRepeat, type RepeatChoice, buyPause, complete, extendRun, mergeMoneySettings, newExpense, pauseReminders, savePause, setPauseTag, skipPause, spentOn, spentThisWeek, startPause, keptThisMonth, waitingPauses, finishRun, flushDue, focusMinutesOn, leftSec, localDay, markAllRead, markRead, mergeSettings, overdueIds, planNotifications, unreadCount, upsertMissedSummary, missedToday, moveToTomorrow, park, pauseRun, pickWhatNow, planCloseDay, reopen, resumeRun, schedule, scorecard, setEssential, skipAhead, splitTasks, startRun, topReason, unpark, unschedule,
   type WeekSummary, type WeeklyChange, type WeeklyRecord,
   answeredId, inboxId, snoozeAgain, type Answer,
+  MAX_TRIP_MIN, allTrips, isHot, mergeTravelSettings, needsWeather, routeKey, tripKey, type ActiveTrip, type TravelMode, type TravelSettings, type Trip, type Weather,
   daySteps, mergeWalkSettings, stepsKey, walkKey, walkedMin, walksOn, type Walk, type WalkSettings,
   drinkKey, drinksOn, totalMl, mergeWaterSettings, waterTarget, type Drink, type WaterSettings, type WaterTarget,
   isNight, mergeSleepSettings, nightFromTimes, sleepKey, type SleepNight, type SleepSettings,
@@ -22,6 +23,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { authService } from './authService';
 import { openRepo } from './db';
 import * as notify from './notify';
+import { fetchWeather } from './weather';
 import { askStepAccess, canCountSteps, hasStepAccess, stepsBetween } from './steps';
 import * as deviceAuth from './deviceAuth';
 import { transportFor } from './syncTransport';
@@ -49,6 +51,17 @@ interface Store {
   top: ReturnType<typeof topReason>;
   today: string;
   badDay: boolean;
+  /** Every saved trip, oldest first, and the one going on now. */
+  trips: Trip[];
+  trip: ActiveTrip | null;
+  travel: TravelSettings;
+  weather: Weather | null;
+  setTravel(patch: Partial<TravelSettings>): Promise<void>;
+  startTrip(from: string, to: string, mode: TravelMode): Promise<void>;
+  /** Keeps the trip. Null if it was too short or too long to be real. */
+  arrive(): Promise<Trip | null>;
+  cancelTrip(): Promise<void>;
+  removeTrip(id: string): Promise<void>;
   /** Today's walks and step total, and the last seven days of totals, oldest first. */
   walks: Walk[];
   steps: { steps: number; from: 'phone' | 'walks' };
@@ -264,6 +277,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [skips, setSkips] = useState<SkipRecord[]>([]);
   const [badDay, setBadDayState] = useState(false);
   const [drinks, setDrinks] = useState<Drink[]>([]);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const tripsRef = useRef<Trip[]>([]);
+  const [trip, setTripState] = useState<ActiveTrip | null>(null);
+  const tripRef = useRef<ActiveTrip | null>(null);
+  const [travelState, setTravelState] = useState<TravelSettings>(() => mergeTravelSettings(null));
+  const travelRef = useRef(travelState);
+  travelRef.current = travelState;
+  const [weather, setWeather] = useState<Weather | null>(null);
+  /** When the weather was last asked for, so a failure is not retried every minute. */
+  const askedWeather = useRef('');
   const [walkLog, setWalkLog] = useState<Record<string, Walk[]>>({});
   const [stepCounts, setStepCounts] = useState<Record<string, number>>({});
   const stepRef = useRef<Record<string, number>>({});
@@ -275,6 +298,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [nights, setNights] = useState<Record<string, SleepNight>>({});
   const [alarms, setAlarms] = useState<Alarm[]>([]);
   const [details, setDetailsState] = useState<ProfileDetails>(() => mergeProfileDetails(null));
+  // Weather saved for a town you have since changed is not yours.
+  const localWeather = weather && weather.town === details.town.trim() ? weather : null;
   const [places, setPlaces] = useState<Place[]>([]);
   const [officeLog, setOfficeLog] = useState<Record<string, OfficeDay>>({});
   // Read through a ref, so two quick taps do not overwrite each other.
@@ -364,6 +389,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       stepRef.current = counted;
       setStepCounts(counted);
       setWalkState(mergeWalkSettings(all['walk.settings'] as Partial<WalkSettings> | undefined));
+      tripsRef.current = allTrips(all);
+      setTrips(tripsRef.current);
+      setTravelState(mergeTravelSettings(all['travel.settings'] as Partial<TravelSettings> | undefined));
       setWaterState(mergeWaterSettings(all['water.settings'] as Partial<WaterSettings> | undefined));
       setSleepState(mergeSleepSettings(all['sleep.settings'] as Partial<SleepSettings> | undefined));
       setNights(savedNights);
@@ -407,6 +435,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAnswered(answeredRef.current);
         setInBedSince((await r.getSetting<string>('sleep.inBed')) ?? null);
         setWalkStartedAt((await r.getSetting<string>('walk.active')) ?? null);
+        tripRef.current = (await r.getSetting<ActiveTrip>('trip.active')) ?? null;
+        setTripState(tripRef.current);
+        setWeather((await r.getSetting<Weather>('weather.cache')) ?? null);
         setPermission(await notify.getPermission());
         setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
         const savedLock = mergeLockSettings(await r.getSetting<Partial<LockSettings>>('lock.settings'));
@@ -524,6 +555,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [today]);
   useEffect(() => { if (ready) void readSteps().catch(() => {}); }, [ready, tick, readSteps]);
 
+  useEffect(() => {
+    const town = details.town.trim();
+    const now = new Date();
+    if (!ready || !town || !needsWeather(weather, town, now)) return;
+    const slot = `${town}@${Math.floor(now.getTime() / 900_000)}`;
+    if (askedWeather.current === slot) return;
+    // Wait for typing to stop before asking about a town.
+    const wait = setTimeout(() => {
+      askedWeather.current = slot;
+      void fetchWeather(town).then(async (w) => {
+        if (!w || askedWeather.current !== slot) return;
+        setWeather(w);
+        await repo.current!.setSetting('weather.cache', w);
+      }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(wait);
+  }, [ready, tick, details.town, weather]);
+
   // Lock again after the app has been away for longer than the chosen time.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -572,13 +621,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const focusUntil = focusRun ? new Date(now.getTime() + leftSec(focusRun, now) * 1000) : null;
       const open = new Set(tasks.filter((t) => t.status !== 'done' && !t.parked).map((t) => t.id));
       const drunk = totalMl(drinks);
-      const target = waterTarget(waterSettings, today, walkedMin(walkLog[today] ?? [])).ml;
+      const water = isHot(localWeather, today) ? { ...waterSettings, hotDay: today } : waterSettings;
+      const target = waterTarget(water, today, walkedMin(walkLog[today] ?? [])).ml;
       // A snoozed reminder is dropped once it no longer matters.
       const office = officeLog[today];
       const extras = snoozes.filter((s) => (s.taskId ? open.has(s.taskId)
         : s.kind === 'water' ? drunk < target
         : s.kind === 'office-in' ? !office?.in
         : s.kind === 'office-out' ? !office?.out
+        : s.kind === 'leave' ? !office?.in && !trip
         : true));
       const planCtx = {
         now, settings: notifSettings, badDay, leaveDays, focusUntil, dayClosed: !!dayRecord, weekClosed: weekly?.weekStart === weekStart(today),
@@ -586,6 +637,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         alarms,
         sleep: { settings: sleepSettings, inBed: !!inBedSince, lastWakeDay: nights[today] ? today : null, officeDays: details.officeDays, restDays: restDays(officeLog, leaveDays) },
         office: { remind: details.officeReminder, start: details.officeStart, end: details.officeEnd, officeDays: details.officeDays, log: officeLog },
+        travel: {
+          settings: travelState, trips, arriveBy: details.officeStart, officeDays: details.officeDays, log: officeLog,
+          goingOn: trip ? localDay(new Date(trip.leftAt)) : null,
+        },
         answered,
       };
       const plan = planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]);
@@ -597,7 +652,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, tick]);
 
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
@@ -633,6 +688,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return true;
     };
     const wakeUp = () => wakeUpAt(new Date());
+    const keepActive = async (next: ActiveTrip | null) => {
+      tripRef.current = next;
+      setTripState(next);
+      await repo.current!.setSetting('trip.active', next);
+    };
+    const startTripAt = async (from: string, to: string, mode: TravelMode, at: Date) => {
+      if (tripRef.current || from === to) return;
+      await keepActive({ from, to, mode, leftAt: at.toISOString() });
+    };
     const putOfficeDay = async (day: string, record: OfficeDay | null) => {
       const next = { ...officeRef.current };
       if (record) next[day] = record; else delete next[day];
@@ -695,6 +759,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       else if (item.kind === 'wake') await wakeUpAt(when);
       else if (item.kind === 'office-in') await tap('in');
       else if (item.kind === 'office-out') await tap('out');
+      else if (item.kind === 'leave') await startTripAt('home', 'office', travelRef.current.commuteMode, when);
       else if (item.taskId) {
         const t = find(item.taskId);
         if (t && t.status !== 'done') await persist(complete(t, now));
@@ -713,6 +778,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     return {
       syncStatus, syncNow,
+      trips, trip, weather: localWeather,
+      travel: travelState,
+      async setTravel(patch) {
+        const next = { ...travelRef.current, ...patch };
+        travelRef.current = next;
+        setTravelState(next);
+        await repo.current!.setSetting('travel.settings', next);
+        if (patch.remind && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
+      startTrip: (from, to, mode) => startTripAt(from, to, mode, new Date()),
+      async arrive() {
+        const going = tripRef.current;
+        if (!going) return null;
+        const now = new Date();
+        const minutes = (now.getTime() - Date.parse(going.leftAt)) / 60_000;
+        await keepActive(null);
+        if (minutes < 1 || minutes > MAX_TRIP_MIN) return null;
+        const km = travelRef.current.distances[routeKey(going.from, going.to)] ?? null;
+        const done: Trip = { ...going, id: Crypto.randomUUID(), arrivedAt: now.toISOString(), km };
+        const { id, ...record } = done;
+        await repo.current!.setSetting(tripKey(localDay(new Date(going.leftAt)), id), record);
+        tripsRef.current = [...tripsRef.current, done];
+        setTrips(tripsRef.current);
+        return done;
+      },
+      cancelTrip: () => keepActive(null),
+      async removeTrip(id) {
+        // Kept with nothing in it, so other phones hear of it.
+        const all = await repo.current!.listSettings();
+        const key = Object.keys(all).find((k) => k.startsWith('trip:') && k.endsWith(`:${id}`));
+        if (key) await repo.current!.setSetting(key, { gone: true });
+        tripsRef.current = tripsRef.current.filter((t) => t.id !== id);
+        setTrips(tripsRef.current);
+      },
       walks: todayWalks,
       steps: daySteps(stepCounts[today], todayWalks),
       stepWeek: Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((day) => ({ day, steps: daySteps(stepCounts[day], walkLog[day] ?? []).steps })),
@@ -755,7 +854,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.setSetting(walkKey(today, id), { at: new Date().toISOString(), minutes: 0, steps: null });
         setWalkLog((log) => ({ ...log, [today]: (log[today] ?? []).filter((w) => w.id !== id) }));
       },
-      drinks, waterMl: totalMl(drinks), waterTarget: waterTarget(waterSettings, today, walkedMin(todayWalks)), waterSettings,
+      drinks, waterMl: totalMl(drinks), waterTarget: waterTarget(isHot(localWeather, today) ? { ...waterSettings, hotDay: today } : waterSettings, today, walkedMin(todayWalks)), waterSettings,
       sleepSettings, inBedSince, nights, alarms, upcoming, answer, addWater, goToBed, wakeUp,
       async removeDrink(id) {
         // The old glass count is cleared as a whole; a drink is kept with nothing in it, so other phones hear of it.
@@ -1168,7 +1267,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, drinks, walkLog, stepCounts, walkState, walkStartedAt, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
+  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

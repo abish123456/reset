@@ -104,8 +104,8 @@ export function BackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-/** A whole number typed by hand, saved when it is sensible. Empty clears it. */
-export function NumberField({ label, value, unit, min, max, onSave }: { label: string; value: number | null; unit: string; min: number; max: number; onSave: (n: number | null) => void }) {
+/** A number typed by hand (whole unless decimal), saved when it is sensible. Empty clears it. */
+export function NumberField({ label, value, unit, min, max, onSave, decimal }: { label: string; value: number | null; unit: string; min: number; max: number; onSave: (n: number | null) => void; decimal?: boolean }) {
   const [text, setText] = useState<string | null>(null);
   const shown = text ?? (value === null ? '' : String(value));
   const n = Number(shown);
@@ -115,9 +115,9 @@ export function NumberField({ label, value, unit, min, max, onSave }: { label: s
       <Text style={s.fieldLabel}>{label}</Text>
       <View style={s.fieldRow}>
         <TextInput
-          value={shown} keyboardType="number-pad" accessibilityLabel={label} style={s.field} placeholder="Not set" placeholderTextColor={color.text2}
+          value={shown} keyboardType={decimal ? 'decimal-pad' : 'number-pad'} accessibilityLabel={label} style={s.field} placeholder="Not set" placeholderTextColor={color.text2}
           onChangeText={(v) => {
-            const clean = v.replace(/[^0-9]/g, '');
+            const clean = v.replace(decimal ? /[^0-9.]/g : /[^0-9]/g, '');
             setText(clean);
             const num = Number(clean);
             if (!clean) onSave(null);

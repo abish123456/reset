@@ -5,7 +5,7 @@ import { BackButton, Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
-const PARTS = [['water', 'Water'], ['walking', 'Walking'], ['sleep', 'Sleep'], ['office', 'Office'], ['focus', 'Focus'], ['money', 'Money']] as const;
+const PARTS = [['water', 'Water'], ['walking', 'Walking'], ['travel', 'Travel'], ['sleep', 'Sleep'], ['office', 'Office'], ['focus', 'Focus'], ['money', 'Money']] as const;
 
 export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, onFresh, onExport, onAccount }: { onBack: () => void; onDetails: () => void; onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
   const store = useStore();

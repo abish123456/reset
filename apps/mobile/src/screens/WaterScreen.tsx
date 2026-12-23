@@ -1,4 +1,4 @@
-import { CUP_CHOICES, clockLabel, volumeLabel, type NotificationSettings } from '@reset/core';
+import { isHot, CUP_CHOICES, clockLabel, volumeLabel, type NotificationSettings } from '@reset/core';
 import { ScrollView, StyleSheet, Switch, Text, View, Pressable } from 'react-native';
 import { BackButton, Button, Card, Icon, NumberField, Overline, Pills, ScreenTitle } from '../components/ui';
 import { TimeStepper } from '../components/TimeStepper';
@@ -11,7 +11,8 @@ export function WaterScreen({ onBack }: { onBack: () => void }) {
   const n = store.notifSettings;
   const target = store.waterTarget;
   const done = Math.min(1, store.waterMl / target.ml);
-  const hot = w.hotDay === store.today;
+  const fromWeather = isHot(store.weather, store.today);
+  const hot = fromWeather || w.hotDay === store.today;
   const set = (p: Partial<NotificationSettings>) => store.setNotifSettings(p);
 
   return (
@@ -57,8 +58,9 @@ export function WaterScreen({ onBack }: { onBack: () => void }) {
         <Pills label="Exercise minutes" value={w.exerciseMin} onChange={(v) => store.setWaterSettings({ exerciseMin: v })} options={[0, 30, 60, 90].map((m) => ({ value: m, label: m ? `${m} min` : 'None' }))} />
         <View style={s.rowBetween}>
           <Text style={[s.body, { flex: 1 }]}>Today is 35 °C or hotter</Text>
-          <Switch value={hot} onValueChange={(v) => store.setWaterSettings({ hotDay: v ? store.today : null })} trackColor={{ true: color.accent }} accessibilityLabel="Hot day" />
+          <Switch value={hot} disabled={fromWeather} onValueChange={(v) => store.setWaterSettings({ hotDay: v ? store.today : null })} trackColor={{ true: color.accent }} accessibilityLabel="Hot day" />
         </View>
+        {fromWeather ? <Text style={s.small}>Switched on by today's weather in {store.weather!.town}, from Open-Meteo.</Text> : null}
         <NumberField label="Or set your own target" unit="ml" min={500} max={6000} value={w.ownTargetMl} onSave={(v) => store.setWaterSettings({ ownTargetMl: v })} />
         <Text style={s.small}>These are starting rules of thumb, not an official standard. With a kidney or heart condition, use the amount your doctor gives.</Text>
       </Card>
