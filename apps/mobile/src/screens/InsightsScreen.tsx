@@ -93,8 +93,8 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
 
       <View style={s.grid}>
         <Metric label="Tasks done" value={String(data.tasksDone.total)} values={data.tasksDone.perDay} delta={periodDelta(data.tasksDone.total, data.tasksDone.prev, period)} up={data.tasksDone.total > data.tasksDone.prev} />
-        <Metric label="Focus time" value={focusLabel(data.focusMin.total)} values={data.focusMin.perDay} delta={periodDelta(data.focusMin.total, data.focusMin.prev, period, focusLabel)} up={data.focusMin.total > data.focusMin.prev} />
-        <Metric label="Spent" value={inr(data.spent.total)} values={data.spent.perDay} delta={periodDelta(data.spent.total, data.spent.prev, period, inr)} />
+        {store.modules.focus ? <Metric label="Focus time" value={focusLabel(data.focusMin.total)} values={data.focusMin.perDay} delta={periodDelta(data.focusMin.total, data.focusMin.prev, period, focusLabel)} up={data.focusMin.total > data.focusMin.prev} /> : null}
+        {store.modules.money ? <Metric label="Spent" value={inr(data.spent.total)} values={data.spent.perDay} delta={periodDelta(data.spent.total, data.spent.prev, period, inr)} /> : null}
         <Metric label="Days closed" value={`${data.closedDays} of ${period}`} delta={data.closedDays === 0 ? 'Daily Reset closes a day' : null} />
       </View>
 
@@ -143,7 +143,7 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
         </Card>
       ) : null}
 
-      {month && spending.length ? (
+      {month && store.modules.money && spending.length ? (
         <Card style={{ gap: space.sm }}>
           <Text style={s.strong}>Spending by category</Text>
           {spending.map(([category, amount]) => <Line key={category} label={category} value={inr(amount)} />)}

@@ -73,24 +73,30 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
         }
       />
 
-      <Card>
-        <Pressable onPress={onOffice} accessibilityRole="button" accessibilityLabel={`Office and attendance. ${office}`} style={s.officeRow}>
-          <Icon name="briefcase" size={20} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.strong}>Office and attendance</Text>
-            <Text style={s.cap}>{office}</Text>
-          </View>
-          <Icon name="chevron-right" size={18} tint={color.text2} />
-        </Pressable>
-        <Pressable onPress={onTravel} accessibilityRole="button" accessibilityLabel="Travel. Open Travel" style={s.officeRow}>
-          <Icon name="navigation" size={20} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.strong}>Travel</Text>
-            <Text style={s.cap}>{store.trip ? 'A trip is going on' : 'Trips, usual times and when to leave'}</Text>
-          </View>
-          <Icon name="chevron-right" size={18} tint={color.text2} />
-        </Pressable>
-      </Card>
+      {store.modules.office || store.modules.travel ? (
+        <Card>
+          {store.modules.office ? (
+            <Pressable onPress={onOffice} accessibilityRole="button" accessibilityLabel={`Office and attendance. ${office}`} style={s.officeRow}>
+              <Icon name="briefcase" size={20} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.strong}>Office and attendance</Text>
+                <Text style={s.cap}>{office}</Text>
+              </View>
+              <Icon name="chevron-right" size={18} tint={color.text2} />
+            </Pressable>
+          ) : null}
+          {store.modules.travel ? (
+            <Pressable onPress={onTravel} accessibilityRole="button" accessibilityLabel="Travel. Open Travel" style={s.officeRow}>
+              <Icon name="navigation" size={20} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.strong}>Travel</Text>
+                <Text style={s.cap}>{store.trip ? 'A trip is going on' : 'Trips, usual times and when to leave'}</Text>
+              </View>
+              <Icon name="chevron-right" size={18} tint={color.text2} />
+            </Pressable>
+          ) : null}
+        </Card>
+      ) : null}
 
       {load.over ? (
         <Card tone="warn" style={s.rowBetween}>
@@ -148,7 +154,7 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
         <View style={s.row}><Icon name="info" size={16} tint={color.text2} /><Overline>Reading the lanes</Overline></View>
         <Text style={s.cap}>
           Grey is what you planned. Coloured is what happened: green is done, amber is the smallest version (still counts), red is missed or skipped.
-          A finished task ends at the time you ticked it off. Its length shows once time tracking arrives.
+          A finished task sits at the time you ticked it off.
         </Text>
       </Card>
     </ScrollView>

@@ -1,49 +1,62 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_NOTIFICATION_SETTINGS, focusGoals, JUST_START, MAX_STARTER_STEPS, needsOnboarding, nudgeSettings, planOnboarding,
-  skippedProfile, starterSteps, toggleOnboardingGoal, ONBOARDING_GOALS,
+  DEFAULT_NOTIFICATION_SETTINGS, focusGoals, needsOnboarding, nudgeSettings, planSetup, SETUP_PARTS, skippedProfile,
+  type SetupAnswers,
 } from './index';
 
-describe('goal picking', () => {
-  it('has the five weekly goals and "Just get started"', () => {
-    expect(ONBOARDING_GOALS).toHaveLength(6);
-    expect(ONBOARDING_GOALS.at(-1)).toBe(JUST_START);
-  });
-  it('picks and unpicks', () => {
-    expect(toggleOnboardingGoal([], 'Money')).toEqual(['Money']);
-    expect(toggleOnboardingGoal(['Money'], 'Money')).toEqual([]);
-  });
-  it('keeps at most three, dropping the oldest', () => {
-    expect(toggleOnboardingGoal(['Money', 'Focus and work', 'Health and energy'], 'Study and reading')).toEqual(['Focus and work', 'Health and energy', 'Study and reading']);
-  });
-  it('"Just get started" stands alone', () => {
-    expect(toggleOnboardingGoal(['Money', 'Focus and work'], JUST_START)).toEqual([JUST_START]);
-    expect(toggleOnboardingGoal([JUST_START], 'Money')).toEqual(['Money']);
-    expect(toggleOnboardingGoal([JUST_START], JUST_START)).toEqual([]);
-  });
+const now = new Date(2026, 11, 22, 9, 0);
+const ctx = { now, today: '2026-12-22', makeId: () => 'id1' };
+const answers = (o: Partial<SetupAnswers> = {}): SetupAnswers => ({
+  parts: [], firstTask: '', town: '', weightKg: null, heightCm: null, wakeTime: null, officeHours: null, travelMin: null,
+  commuteMode: 'bus', nudge: 'gentle', reminders: { water: true, sleep: true, office: true, travel: true }, ...o,
 });
 
-describe('starter steps', () => {
-  it('gives nothing for no goal', () => expect(starterSteps([])).toEqual([]));
-  it('puts each goal\'s first step first, then the seconds', () => {
-    const s = starterSteps(['Money', 'Health and energy']);
-    expect(s.map((x) => x.id)).toEqual(['money-log', 'health-water', 'money-limit', 'health-walk']);
+describe('first-time setup', () => {
+  it('switches on only what was picked', () => {
+    const plan = planSetup(answers({ parts: ['water', 'sleep'] }), ctx);
+    expect(plan.modules).toEqual({ water: true, sleep: true, walking: false, office: false, travel: false, money: false, focus: false });
+    expect(Object.keys(plan.modules)).toHaveLength(SETUP_PARTS.length);
+    expect(plan.profile).toMatchObject({ skipped: false, goals: [] });
   });
-  it('never repeats the same step and never goes past five', () => {
-    expect(starterSteps([JUST_START]).map((x) => x.title)).toEqual(['Drink a glass of water', "Write tomorrow's top 3", 'Take a 5-minute walk']);
-    const many = starterSteps(['Focus and work', 'Money', 'Health and energy']);
-    expect(many.length).toBeLessThanOrEqual(MAX_STARTER_STEPS);
-    expect(new Set(many.map((x) => x.title.toLowerCase())).size).toBe(many.length);
-    expect(many).toHaveLength(5);
+
+  it('makes the typed thing the first of the Big 3, and nothing when left empty', () => {
+    expect(planSetup(answers({ firstTask: '  Call the bank ' }), ctx).tasks).toMatchObject([{ title: 'Call the bank', big: true, dueDate: '2026-12-22', status: 'pending' }]);
+    expect(planSetup(answers(), ctx).tasks).toEqual([]);
   });
-  it('every step is small and has a smaller version', () => {
-    for (const g of ONBOARDING_GOALS) for (const s of starterSteps([g])) {
-      expect(s.estimateMin).toBeLessThanOrEqual(15);
-      expect(s.minimumVersion.length).toBeGreaterThan(0);
-      expect(s.goal).toBe(g);
-    }
+
+  it('ignores answers about parts that were not picked', () => {
+    const plan = planSetup(answers({ weightKg: 70, heightCm: 170, town: 'Pune', wakeTime: '06:00', officeHours: { start: '09:30', end: '18:30' }, travelMin: 30 }), ctx);
+    expect(plan.details).toEqual({});
+    expect(plan.water).toEqual({});
+    expect(plan.sleep).toEqual({});
+    expect(plan.travel).toEqual({});
+    expect(plan.notif.water).toBe(false);
   });
-  it('ignores an unknown goal', () => expect(starterSteps(['Nope'])).toEqual([]));
+
+  it('saves what was answered and turns on the reminders that were left on', () => {
+    const plan = planSetup(answers({
+      parts: ['water', 'sleep', 'walking', 'office', 'travel'], weightKg: 70, heightCm: 170, town: ' Pune ', wakeTime: '06:30',
+      officeHours: { start: '09:30', end: '18:30' }, travelMin: 25, reminders: { water: true, sleep: false, office: true, travel: true },
+    }), ctx);
+    expect(plan.details).toEqual({ town: 'Pune', heightCm: 170, officeStart: '09:30', officeEnd: '18:30', officeReminder: true });
+    expect(plan.water).toEqual({ weightKg: 70 });
+    expect(plan.sleep).toEqual({ wakeTime: '06:30', bedReminder: false });
+    expect(plan.travel).toEqual({ commuteMode: 'bus', estimates: { 'home>office:bus': 25 }, remind: true });
+    expect(plan.notif).toMatchObject({ enabled: true, water: true });
+  });
+
+  it('needs office hours before it can say when to leave', () => {
+    expect(planSetup(answers({ parts: ['travel'], travelMin: 25 }), ctx).travel.remind).toBe(false);
+    expect(planSetup(answers({ parts: ['travel'] }), ctx).travel).toEqual({ commuteMode: 'bus' });
+  });
+
+  it('turns no reminder on when notifications are off', () => {
+    const plan = planSetup(answers({ parts: ['water', 'sleep', 'office', 'travel'], officeHours: { start: '09:00', end: '17:00' }, travelMin: 20, nudge: 'off' }), ctx);
+    expect(plan.notif).toEqual({ enabled: false, water: false });
+    expect(plan.sleep.bedReminder).toBe(false);
+    expect(plan.details.officeReminder).toBe(false);
+    expect(plan.travel.remind).toBe(false);
+  });
 });
 
 describe('notification choice', () => {
@@ -62,32 +75,9 @@ describe('who gets onboarding', () => {
   });
 });
 
-describe('planning', () => {
-  const now = new Date(2026, 11, 22, 9, 0);
-  let n = 0;
-  const base = { now, today: '2026-12-22', makeId: () => `id${++n}` };
-  it('makes tasks for the chosen steps only, the first as the Big 3', () => {
-    const plan = planOnboarding({ ...base, goals: ['Money', 'Health and energy'], stepIds: ['health-water', 'money-limit'], nudge: 'gentle' });
-    expect(plan.tasks.map((t) => t.title)).toEqual(['Drink a glass of water', 'Set a daily spending limit in Money']);
-    expect(plan.tasks[0]).toMatchObject({ big: true, dueDate: '2026-12-22', estimateMin: 1, status: 'pending', minimumVersion: 'Take a few sips', parked: false });
-    expect(plan.tasks[1]).toMatchObject({ big: false, dueDate: '2026-12-22' });
-    expect(new Set(plan.tasks.map((t) => t.id)).size).toBe(2);
-  });
-  it('ignores step ids that do not belong to the chosen goals', () => {
-    expect(planOnboarding({ ...base, goals: ['Money'], stepIds: ['health-water'], nudge: 'off' }).tasks).toEqual([]);
-  });
-  it('saves the goals (at most three) and the nudge', () => {
-    const plan = planOnboarding({ ...base, goals: ['Money', 'Focus and work', 'Health and energy', 'Study and reading'], stepIds: [], nudge: 'off' });
-    expect(plan.profile).toMatchObject({ skipped: false });
-    expect(plan.profile.goals).toHaveLength(3);
-    expect(plan.notif).toEqual({ enabled: false });
-  });
-  it('picking no steps still finishes', () => expect(planOnboarding({ ...base, goals: ['Money'], stepIds: [], nudge: 'gentle' }).tasks).toEqual([]));
-});
-
 describe('home focus', () => {
-  it('leaves out "Just get started"', () => {
-    expect(focusGoals([JUST_START])).toEqual([]);
+  it('keeps only real weekly goals', () => {
+    expect(focusGoals(['Just get started'])).toEqual([]);
     expect(focusGoals(['Money', 'Health and energy'])).toEqual(['Money', 'Health and energy']);
   });
 });

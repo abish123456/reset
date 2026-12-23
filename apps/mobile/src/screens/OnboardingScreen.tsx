@@ -1,40 +1,69 @@
-import { JUST_START, NUDGES, ONBOARDING_GOALS, starterSteps, toggleOnboardingGoal, type Nudge } from '@reset/core';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button, Icon, Overline, type IconName } from '../components/ui';
+import { NUDGES, SETUP_PARTS, TRAVEL_MODES, type Nudge, type SetupAnswers, type SetupPart, type TravelMode } from '@reset/core';
+import { useEffect, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { TimeStepper } from '../components/TimeStepper';
+import { Button, Card, Icon, NumberField, Overline, Pills, type IconName } from '../components/ui';
+import { canFillScreen, canRing, openFullScreenSettings } from '../data/notify';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
-const GOAL_INFO: Record<string, { icon: IconName; hint: string }> = {
-  'Focus and work': { icon: 'target', hint: 'Tasks, deep work' },
-  Money: { icon: 'credit-card', hint: 'Spending, budgets' },
-  'Health and energy': { icon: 'droplet', hint: 'Water, movement, meals' },
-  'Study and reading': { icon: 'book', hint: 'Sessions, progress' },
-  'Sleep and routine': { icon: 'moon', hint: 'Bedtime, wake-up' },
-  [JUST_START]: { icon: 'play', hint: 'Three simple basics' },
-};
+const ICON: Record<SetupPart, IconName> = { water: 'droplet', sleep: 'moon', walking: 'activity', office: 'briefcase', travel: 'navigation', money: 'credit-card', focus: 'target' };
+const modes = TRAVEL_MODES.map(([value, label]) => ({ value, label }));
 
-/** First run: what do you want to fix, which tiny steps to start with, and how much should RE:SET nudge you. */
+/** First run. Only the parts you pick are asked about and shown, and every question can be left empty. */
 export function OnboardingScreen() {
   const store = useStore();
   const [step, setStep] = useState(0);
-  const [goals, setGoals] = useState<string[]>([]);
-  const [kept, setKept] = useState<string[]>([]);
+  const [parts, setParts] = useState<SetupPart[]>([]);
+  const [firstTask, setFirstTask] = useState('');
+  const [town, setTown] = useState('');
+  const [weightKg, setWeight] = useState<number | null>(null);
+  const [heightCm, setHeight] = useState<number | null>(null);
+  const [wakeTime, setWake] = useState('07:00');
+  const [hours, setHours] = useState<SetupAnswers['officeHours']>(null);
+  const [travelMin, setTravelMin] = useState<number | null>(null);
+  const [commuteMode, setMode] = useState<TravelMode>('motorbike');
   const [nudge, setNudge] = useState<Nudge>('gentle');
+  const [picked, setPicked] = useState<Partial<SetupAnswers['reminders']>>({});
   const [busy, setBusy] = useState(false);
 
-  const steps = starterSteps(goals);
+  // Coming back from the phone's settings, look again at what was allowed.
+  const [, setLooked] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', () => setLooked((n) => n + 1));
+    return () => sub.remove();
+  }, []);
 
-  const next = () => {
-    if (step === 0) setKept(starterSteps(goals).map((x) => x.id)); // start with all of them kept
-    setStep(step + 1);
-  };
+  const has = (p: SetupPart) => parts.includes(p);
+  const toggle = (p: SetupPart) => setParts((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]));
+  // A reminder starts on with gentle reminders, until you say otherwise.
+  const on = (k: keyof SetupAnswers['reminders']) => picked[k] ?? nudge === 'gentle';
+
+  const offered = [
+    { key: 'water' as const, show: has('water'), label: 'Drink water' },
+    { key: 'sleep' as const, show: has('sleep'), label: 'Time for bed' },
+    { key: 'office' as const, show: has('office') && !!hours, label: 'Tap In and Out at the office' },
+    { key: 'travel' as const, show: has('travel') && !!hours && !!travelMin, label: 'Time to leave' },
+  ].filter((r) => r.show);
+
   const finish = async () => {
     if (busy) return;
     setBusy(true);
-    try { await store.completeOnboarding({ goals, stepIds: kept, nudge }); } finally { setBusy(false); }
+    try {
+      await store.completeOnboarding({
+        parts, firstTask, town, weightKg, heightCm, wakeTime, officeHours: hours, travelMin, commuteMode, nudge,
+        reminders: { water: on('water'), sleep: on('sleep'), office: on('office'), travel: on('travel') },
+      });
+    } finally { setBusy(false); }
   };
   const skip = async () => { if (!busy) { setBusy(true); try { await store.skipOnboarding(); } finally { setBusy(false); } } };
+
+  const field = (label: string, value: string, onChange: (v: string) => void, placeholder: string) => (
+    <View style={{ gap: 6 }}>
+      <Text style={s.small}>{label}</Text>
+      <TextInput value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={color.text2} style={s.field} accessibilityLabel={label} />
+    </View>
+  );
 
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
@@ -46,49 +75,66 @@ export function OnboardingScreen() {
       {step === 0 ? (
         <>
           <View style={{ gap: 4 }}>
-            <Text style={s.h1} accessibilityRole="header">What do you want to fix first?</Text>
-            <Text style={s.sub}>Pick up to three. We will start with only what you need, and you can add the rest later.</Text>
+            <Text style={s.h1} accessibilityRole="header">What do you want help with?</Text>
+            <Text style={s.sub}>Pick any. Only these will show. Your to-do list is always there, and you can change this later in Settings.</Text>
           </View>
           <View style={s.grid} accessibilityRole="group">
-            {ONBOARDING_GOALS.map((g) => {
-              const on = goals.includes(g);
-              return (
-                <Pressable key={g} onPress={() => setGoals((x) => toggleOnboardingGoal(x, g))} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={g} style={[s.goal, on && s.goalOn]}>
-                  <View style={[s.iconBox, on && { backgroundColor: color.accent }]}><Icon name={GOAL_INFO[g]!.icon} size={20} tint={on ? '#fff' : color.text} /></View>
-                  <Text style={s.strong}>{g}</Text>
-                  <Text style={s.small}>{GOAL_INFO[g]!.hint}</Text>
-                  {on ? <View style={s.tick}><Icon name="check" size={12} tint="#fff" /></View> : null}
-                </Pressable>
-              );
-            })}
+            {SETUP_PARTS.map((p) => (
+              <Pressable key={p.id} onPress={() => toggle(p.id)} accessibilityRole="checkbox" accessibilityState={{ checked: has(p.id) }} accessibilityLabel={p.label} style={[s.part, has(p.id) && s.chosen]}>
+                <View style={[s.iconBox, has(p.id) && { backgroundColor: color.accent }]}><Icon name={ICON[p.id]} size={20} tint={has(p.id) ? '#fff' : color.text} /></View>
+                <Text style={s.strong}>{p.label}</Text>
+                <Text style={s.small}>{p.hint}</Text>
+              </Pressable>
+            ))}
           </View>
-          <Text style={[s.small, { textAlign: 'center' }]}>{goals.includes(JUST_START) ? 'Starting simple' : `${goals.length} of 3 selected`}</Text>
-          <Button label="Continue" onPress={next} disabled={goals.length === 0} />
+          <Button label={parts.length ? 'Continue' : 'Just the to-do list'} onPress={() => setStep(1)} />
         </>
       ) : null}
 
       {step === 1 ? (
         <>
           <View style={{ gap: 4 }}>
-            <Text style={s.h1} accessibilityRole="header">Your first small steps</Text>
-            <Text style={s.sub}>Each one is small on purpose, and has an even smaller version for a rough day. Untick anything you do not want.</Text>
+            <Text style={s.h1} accessibilityRole="header">A few quick questions</Text>
+            <Text style={s.sub}>Leave any of them empty. You can fill them in later.</Text>
           </View>
-          <View style={{ gap: space.sm }} accessibilityRole="group">
-            {steps.map((st) => {
-              const on = kept.includes(st.id);
-              return (
-                <Pressable key={st.id} onPress={() => setKept((k) => (on ? k.filter((x) => x !== st.id) : [...k, st.id]))} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={st.title} style={[s.stepRow, on && s.goalOn]}>
-                  <View style={[s.box, on && { backgroundColor: color.accent, borderColor: color.accent }]}>{on ? <Icon name="check" size={14} tint="#fff" /> : null}</View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={s.strong}>{st.title}</Text>
-                    <Text style={s.small}>{st.estimateMin} min · Smaller version: {st.minimumVersion}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={[s.small, { textAlign: 'center' }]}>{kept.length === 0 ? 'Nothing picked. You can add your own tasks any time.' : `${kept.length} ${kept.length === 1 ? 'step' : 'steps'} for today. The first is your Big 3.`}</Text>
-          <Button label="Continue" onPress={next} />
+          <Card>
+            {field('One thing you want to get done today', firstTask, setFirstTask, 'For example, pay the electricity bill')}
+          </Card>
+          {has('water') || has('travel') ? (
+            <Card>
+              {field('Your town, for the weather', town, setTown, 'Town or city')}
+              <Text style={s.small}>Only the town name is sent to get the weather.</Text>
+            </Card>
+          ) : null}
+          {has('water') || has('walking') ? (
+            <Card>
+              {has('water') ? <NumberField label="Weight, for your water target" unit="kg" min={25} max={250} value={weightKg} onSave={setWeight} /> : null}
+              {has('walking') ? <NumberField label="Height, for walking distance" unit="cm" min={90} max={250} value={heightCm} onSave={setHeight} /> : null}
+            </Card>
+          ) : null}
+          {has('sleep') ? (
+            <Card>
+              <TimeStepper label="When do you wake up on work days?" value={wakeTime} onChange={setWake} />
+            </Card>
+          ) : null}
+          {has('office') || has('travel') ? (
+            <Card>
+              {hours ? (
+                <>
+                  <TimeStepper label="Office starts" value={hours.start} onChange={(v) => setHours({ ...hours, start: v })} />
+                  <TimeStepper label="Office ends" value={hours.end} onChange={(v) => setHours({ ...hours, end: v })} />
+                </>
+              ) : <Button kind="soft" icon="clock" label="Add my office hours" onPress={() => setHours({ start: '09:30', end: '18:30' })} />}
+              {has('travel') ? (
+                <>
+                  <NumberField label="Minutes from home to office" unit="min" min={1} max={600} value={travelMin} onSave={setTravelMin} />
+                  <Text style={s.small}>How you usually go</Text>
+                  <Pills label="How you usually go" value={commuteMode} onChange={setMode} options={modes} />
+                </>
+              ) : null}
+            </Card>
+          ) : null}
+          <Button label="Continue" onPress={() => setStep(2)} />
           <Button label="Back" kind="soft" onPress={() => setStep(0)} />
         </>
       ) : null}
@@ -96,23 +142,43 @@ export function OnboardingScreen() {
       {step === 2 ? (
         <>
           <View style={{ gap: 4 }}>
-            <Text style={s.h1} accessibilityRole="header">How should RE:SET nudge you?</Text>
-            <Text style={s.sub}>Nudges are never more than three per task. You can change this any time in Settings.</Text>
+            <Text style={s.h1} accessibilityRole="header">Reminders</Text>
+            <Text style={s.sub}>{canRing ? 'Your phone will ask to allow notifications. Say yes, or nothing can remind you.' : 'You can change this any time in Settings.'}</Text>
           </View>
           <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
-            {NUDGES.map((n) => {
-              const on = nudge === n.id;
-              return (
-                <Pressable key={n.id} onPress={() => setNudge(n.id)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={n.label} style={[s.stepRow, on && s.goalOn]}>
-                  <View style={[s.radio, on && { borderColor: color.accent }]}>{on ? <View style={s.radioDot} /> : null}</View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={s.strong}>{n.label}</Text>
-                    <Text style={s.small}>{n.hint}</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
+            {NUDGES.map((n) => (
+              <Pressable key={n.id} onPress={() => { setNudge(n.id); setPicked({}); }} accessibilityRole="radio" accessibilityState={{ selected: nudge === n.id }} accessibilityLabel={n.label} style={[s.choice, nudge === n.id && s.chosen]}>
+                <Text style={s.strong}>{n.label}</Text>
+                <Text style={s.small}>{n.hint}</Text>
+              </Pressable>
+            ))}
           </View>
+          {nudge !== 'off' && offered.length ? (
+            <Card style={{ gap: space.sm }}>
+              <Overline>Also remind me</Overline>
+              {offered.map((r) => (
+                <View key={r.key} style={s.row}>
+                  <Text style={[s.body, { flex: 1 }]}>{r.label}</Text>
+                  <Switch value={on(r.key)} onValueChange={(v) => setPicked((x) => ({ ...x, [r.key]: v }))} trackColor={{ true: color.accent }} accessibilityLabel={r.label} />
+                </View>
+              ))}
+            </Card>
+          ) : null}
+          {has('walking') && store.stepAccess !== 'unavailable' ? (
+            <Card>
+              <Text style={s.small}>Your phone counts steps. RE:SET only reads the count.</Text>
+              {store.stepAccess === 'on'
+                ? <Text style={s.body}>Steps are allowed.</Text>
+                : <Button kind="soft" icon="activity" label="Allow steps" onPress={() => void store.connectSteps()} />}
+            </Card>
+          ) : null}
+          {nudge !== 'off' && !canFillScreen() ? (
+            <Card>
+              <Text style={s.small}>Lets an alarm take over the screen until you answer it.</Text>
+              <Button kind="soft" icon="bell" label="Allow full-screen alarms" onPress={openFullScreenSettings} />
+            </Card>
+          ) : null}
+          {canRing && nudge !== 'off' ? <Text style={s.small}>In your phone's battery settings, let RE:SET run in the background so reminders are not stopped.</Text> : null}
           <Button label={busy ? 'Setting up…' : 'Start RE:SET'} icon="arrow-right" onPress={finish} disabled={busy} />
           <Button label="Back" kind="soft" onPress={() => setStep(1)} />
         </>
@@ -127,23 +193,22 @@ export function OnboardingScreen() {
 
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.bg },
-  content: { padding: space.lg, paddingTop: space.xl, gap: space.md, paddingBottom: 32, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  content: { padding: space.lg, paddingTop: space.xl, gap: space.md, paddingBottom: 40, maxWidth: 560, width: '100%', alignSelf: 'center' },
   progress: { flexDirection: 'row', gap: 6 },
   seg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: color.border },
   segOn: { backgroundColor: color.accent },
-  h1: { fontSize: 26, fontWeight: '700', color: color.text, letterSpacing: -0.3 },
-  sub: { fontSize: font.body, color: color.text2 },
-  small: { fontSize: font.small, color: color.text2 },
-  strong: { fontSize: font.body, fontWeight: '600', color: color.text },
+  h1: { fontSize: 26, fontWeight: '700', color: color.text },
+  sub: { fontSize: font.small, color: color.text2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  goal: { flexGrow: 1, flexBasis: '46%', minWidth: 140, gap: 4, padding: space.lg, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1.5, borderColor: color.border },
-  goalOn: { borderColor: color.accent },
-  iconBox: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: color.muted, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  tick: { position: 'absolute', top: 10, right: 10, width: 20, height: 20, borderRadius: 10, backgroundColor: color.accent, alignItems: 'center', justifyContent: 'center' },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, minHeight: 64, borderRadius: radius.lg, backgroundColor: color.surface, borderWidth: 1.5, borderColor: color.border },
-  box: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: color.text2, alignItems: 'center', justifyContent: 'center' },
-  radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: color.text2, alignItems: 'center', justifyContent: 'center' },
-  radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.accent },
+  part: { flexGrow: 1, flexBasis: '45%', backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 2, borderColor: color.border, padding: space.md, gap: 4 },
+  chosen: { borderColor: color.accent },
+  iconBox: { width: 40, height: 40, borderRadius: radius.md, backgroundColor: color.muted, alignItems: 'center', justifyContent: 'center' },
+  choice: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 2, borderColor: color.border, padding: space.md, gap: 2 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
+  strong: { fontSize: font.body, fontWeight: '600', color: color.text },
+  body: { fontSize: font.body, color: color.text },
+  small: { fontSize: font.small, color: color.text2 },
+  field: { fontSize: font.body, color: color.text, backgroundColor: color.muted, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
   skip: { alignSelf: 'center', minHeight: 44, justifyContent: 'center' },
-  skipText: { fontSize: font.body, color: color.text2, textDecorationLine: 'underline' },
+  skipText: { fontSize: font.small, color: color.text2, textDecorationLine: 'underline' },
 });

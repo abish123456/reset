@@ -44,11 +44,12 @@ export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, o
         </Pressable>
       </Card>
       <Card style={{ gap: space.sm }}>
-        <Text style={s.body}>Show on Home</Text>
+        <Text style={s.body}>What you use</Text>
+        <Text style={s.small}>Switching a part off hides it and keeps what you recorded. Turn its reminders off first if you no longer want them.</Text>
         {PARTS.map(([key, label]) => (
           <View key={key} style={s.row}>
             <Text style={[s.small, { flex: 1 }]}>{label}</Text>
-            <Switch value={store.modules[key]} onValueChange={(v) => store.setModules({ [key]: v })} trackColor={{ true: color.accent }} accessibilityLabel={`Show ${label} on Home`} />
+            <Switch value={store.modules[key]} onValueChange={(v) => store.setModules({ [key]: v })} trackColor={{ true: color.accent }} accessibilityLabel={`Show ${label}`} />
           </View>
         ))}
       </Card>

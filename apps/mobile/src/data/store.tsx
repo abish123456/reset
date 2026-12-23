@@ -1,7 +1,7 @@
 import {
   type AccountState, type SignInResult, type SignUpResult,
   createSyncer, type AuthUser, type Syncer, type SyncStatus,
-  focusGoals, needsOnboarding, planOnboarding, skippedProfile, type Nudge, type OnboardingProfile,
+  focusGoals, needsOnboarding, planSetup, skippedProfile, type SetupAnswers, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
   backupFilename, backupJson, buildBackup, buildCsv, csvFilename, type AllData, type CsvKind,
   addDays, finishWeekly, planFreshStart, quietDays, shouldOfferFreshStart, weekSummary, weekStart, weeklyActive, weeklyDue,
@@ -222,7 +222,7 @@ interface Store {
   /** The goals picked in onboarding that can also be this week's focus. Empty if skipped. */
   profileGoals: string[];
   /** Save the starter steps the user kept, their goals and notification choice. */
-  completeOnboarding(input: { goals: string[]; stepIds: string[]; nudge: Nudge }): Promise<void>;
+  completeOnboarding(answers: SetupAnswers): Promise<void>;
   skipOnboarding(): Promise<void>;
   /** Optional account. The app works fully without one; signing out never removes local data. */
   account: AccountState;
@@ -1125,13 +1125,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       onboardingNeeded,
       profileGoals: focusGoals(profile?.goals ?? []),
-      async completeOnboarding({ goals, stepIds, nudge }) {
-        const plan = planOnboarding({ goals, stepIds, nudge, now: new Date(), today, makeId: () => Crypto.randomUUID() });
+      async completeOnboarding(answers) {
+        const plan = planSetup(answers, { now: new Date(), today, makeId: () => Crypto.randomUUID() });
         for (const t of plan.tasks) await persist(t);
+        await this.setModules(plan.modules);
+        await this.setWaterSettings(plan.water);
         await repo.current!.setSetting('profile.onboarding', plan.profile);
         setProfile(plan.profile);
         setOnboardingNeeded(false);
         // Last, so the permission prompt on a phone comes after the screen has already moved on.
+        await this.setDetails(plan.details);
+        await this.setSleepSettings(plan.sleep);
+        await this.setTravel(plan.travel);
         await this.setNotifSettings(plan.notif);
       },
       account,

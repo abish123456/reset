@@ -1,73 +1,25 @@
+import type { HomeModules, ProfileDetails } from './profile';
+import type { SleepSettings } from './sleep';
+import { estimateKey, type TravelMode, type TravelSettings } from './travel';
 import type { NotificationSettings, Task } from './types';
-import { MAX_WEEK_GOALS, toggleGoal, WEEKLY_GOALS } from './weekly';
+import type { WaterSettings } from './water';
+import { MAX_WEEK_GOALS, WEEKLY_GOALS } from './weekly';
 
-/** Goal-first onboarding: say what you want to fix, get a few tiny steps for it, choose how reminders behave. */
-export const JUST_START = 'Just get started';
-export const ONBOARDING_GOALS = [...WEEKLY_GOALS, JUST_START] as const;
-export const MAX_STARTER_STEPS = 5;
+/**
+ * First run: pick the parts you want, answer a few questions about those only, choose the reminders.
+ * Tasks are always there.
+ */
+export type SetupPart = keyof HomeModules;
 
-/** Pick or unpick a goal. "Just get started" stands alone: picking it clears the rest, and picking anything else clears it. */
-export function toggleOnboardingGoal(goals: string[], g: string): string[] {
-  if (g === JUST_START) return goals.includes(JUST_START) ? [] : [JUST_START];
-  return toggleGoal(goals.filter((x) => x !== JUST_START), g);
-}
-
-export interface StarterStep {
-  id: string;
-  title: string;
-  estimateMin: number;
-  /** The smaller version for a rough day. */
-  minimumVersion: string;
-  goal: string;
-}
-
-const step = (goal: string, id: string, title: string, estimateMin: number, minimumVersion: string): StarterStep => ({ id, goal, title, estimateMin, minimumVersion });
-
-/** Two tiny steps per goal. The first is the easiest way in. */
-const STEPS: Record<string, StarterStep[]> = {
-  'Focus and work': [
-    step('Focus and work', 'focus-one', 'Write down the one task that matters most today', 5, 'Write just its name'),
-    step('Focus and work', 'focus-ten', 'Work on it for 10 focused minutes', 10, 'Work on it for 2 minutes'),
-  ],
-  Money: [
-    step('Money', 'money-log', "Log what you've spent today so far", 3, 'Log one expense'),
-    step('Money', 'money-limit', 'Set a daily spending limit in Money', 3, 'Open Money and look at the limit'),
-  ],
-  'Health and energy': [
-    step('Health and energy', 'health-water', 'Drink a glass of water', 1, 'Take a few sips'),
-    step('Health and energy', 'health-walk', 'Walk for 5 minutes', 5, 'Stand up and stretch'),
-  ],
-  'Study and reading': [
-    step('Study and reading', 'study-read', 'Read for 10 minutes', 10, 'Read one page'),
-    step('Study and reading', 'study-learn', 'Write down one thing you learned', 3, 'Write a few words'),
-  ],
-  'Sleep and routine': [
-    step('Sleep and routine', 'sleep-bed', "Pick a bedtime for tonight", 2, 'Just think of a time'),
-    step('Sleep and routine', 'sleep-phone', 'Put your phone away 15 minutes before bed', 15, 'Put it away for 5 minutes'),
-  ],
-  [JUST_START]: [
-    step(JUST_START, 'start-water', 'Drink a glass of water', 1, 'Take a few sips'),
-    step(JUST_START, 'start-top3', "Write tomorrow's top 3", 5, 'Write just one'),
-    step(JUST_START, 'start-walk', 'Take a 5-minute walk', 5, 'Stand up and stretch'),
-  ],
-};
-
-/** A short starter pack for the chosen goals: each goal's first step, then second steps, no repeats, at most five. */
-export function starterSteps(goals: string[]): StarterStep[] {
-  const lists = goals.map((g) => STEPS[g] ?? []);
-  const out: StarterStep[] = [];
-  const seen = new Set<string>();
-  const longest = Math.max(0, ...lists.map((l) => l.length));
-  for (let i = 0; i < longest && out.length < MAX_STARTER_STEPS; i++) {
-    for (const list of lists) {
-      const s = list[i];
-      if (!s || seen.has(s.title.toLowerCase()) || out.length >= MAX_STARTER_STEPS) continue;
-      seen.add(s.title.toLowerCase());
-      out.push(s);
-    }
-  }
-  return out;
-}
+export const SETUP_PARTS: ReadonlyArray<{ id: SetupPart; label: string; hint: string }> = [
+  { id: 'water', label: 'Drinking water', hint: 'A daily target' },
+  { id: 'sleep', label: 'Sleep', hint: 'Bedtime and nights' },
+  { id: 'walking', label: 'Walking', hint: 'Steps and walks' },
+  { id: 'office', label: 'Office', hint: 'In, out, leave' },
+  { id: 'travel', label: 'Travel', hint: 'When to leave' },
+  { id: 'money', label: 'Money', hint: 'What you spend' },
+  { id: 'focus', label: 'Focus', hint: 'Timed work' },
+];
 
 /** How much RE:SET should speak up. */
 export const NUDGES = [
@@ -98,28 +50,82 @@ export const needsOnboarding = (profile: OnboardingProfile | null, taskCount: nu
 /** The goals that can also be this week's focus on Home. "Just get started" is not one of them. */
 export const focusGoals = (goals: string[]): string[] => goals.filter((g) => (WEEKLY_GOALS as readonly string[]).includes(g)).slice(0, MAX_WEEK_GOALS);
 
-export interface OnboardingPlan {
+export interface SetupAnswers {
+  parts: SetupPart[];
+  /** One thing to get done today. May be empty. */
+  firstTask: string;
+  town: string;
+  weightKg: number | null;
+  heightCm: number | null;
+  wakeTime: string | null;
+  officeHours: { start: string; end: string } | null;
+  /** Minutes it usually takes from home to the office. */
+  travelMin: number | null;
+  commuteMode: TravelMode;
+  nudge: Nudge;
+  reminders: { water: boolean; sleep: boolean; office: boolean; travel: boolean };
+}
+
+export interface SetupPlan {
   tasks: Task[];
   profile: OnboardingProfile;
+  modules: HomeModules;
+  details: Partial<ProfileDetails>;
+  water: Partial<WaterSettings>;
+  sleep: Partial<SleepSettings>;
+  travel: Partial<TravelSettings>;
   notif: Partial<NotificationSettings>;
 }
 
-/** Turns the three answers into what gets saved. The first step is today's Big 3 and the rest are due today too. */
-export function planOnboarding(input: { goals: string[]; stepIds: string[]; nudge: Nudge; now: Date; today: string; makeId: () => string }): OnboardingPlan {
-  const chosen = starterSteps(input.goals).filter((s) => input.stepIds.includes(s.id));
-  const iso = input.now.toISOString();
-  const tasks: Task[] = chosen.map((s, i) => ({
-    id: input.makeId(), title: s.title, projectId: null, status: 'pending', big: i === 0, essential: false,
-    estimateMin: s.estimateMin, minimumVersion: s.minimumVersion, dueDate: input.today, startTime: null, workedSec: 0,
+/** Turns the answers into what gets saved. An answer for a part that was not picked is ignored. */
+export function planSetup(a: SetupAnswers, ctx: { now: Date; today: string; makeId: () => string }): SetupPlan {
+  const has = (p: SetupPart) => a.parts.includes(p);
+  const iso = ctx.now.toISOString();
+  const title = a.firstTask.trim();
+  const tasks: Task[] = title ? [{
+    id: ctx.makeId(), title, projectId: null, status: 'pending', big: true, essential: false,
+    estimateMin: null, minimumVersion: null, dueDate: ctx.today, startTime: null, workedSec: 0,
     missed: false, doneMinimum: false, parked: false, createdAt: iso, completedAt: null, updatedAt: iso,
-  }));
+  }] : [];
+  const modules = Object.fromEntries(SETUP_PARTS.map((p) => [p.id, has(p.id)])) as unknown as HomeModules;
+
+  const hours = (has('office') || has('travel')) ? a.officeHours : null;
+  const minutes = has('travel') ? a.travelMin : null;
+  const remind = a.nudge !== 'off';
+  const town = (has('water') || has('travel')) ? a.town.trim() : '';
+
+  const details: Partial<ProfileDetails> = {};
+  if (town) details.town = town;
+  if (has('walking') && a.heightCm) details.heightCm = a.heightCm;
+  if (hours) { details.officeStart = hours.start; details.officeEnd = hours.end; }
+  if (has('office') && hours) details.officeReminder = remind && a.reminders.office;
+
+  const sleep: Partial<SleepSettings> = {};
+  if (has('sleep')) {
+    if (a.wakeTime) sleep.wakeTime = a.wakeTime;
+    sleep.bedReminder = remind && a.reminders.sleep;
+  }
+
+  const travel: Partial<TravelSettings> = {};
+  if (has('travel')) {
+    travel.commuteMode = a.commuteMode;
+    if (minutes) {
+      travel.estimates = { [estimateKey('home', 'office', a.commuteMode)]: minutes };
+      travel.remind = remind && !!hours && a.reminders.travel;
+    }
+  }
+
   return {
     tasks,
-    profile: { goals: input.goals.slice(0, MAX_WEEK_GOALS), doneAt: iso, skipped: false },
-    notif: nudgeSettings(input.nudge),
+    profile: { goals: [], doneAt: iso, skipped: false },
+    modules,
+    details,
+    water: has('water') && a.weightKg ? { weightKg: a.weightKg } : {},
+    sleep,
+    travel,
+    notif: { ...nudgeSettings(a.nudge), water: remind && has('water') && a.reminders.water },
   };
 }
 
 /** Skipping saves nothing but the fact that it was skipped. */
 export const skippedProfile = (now: Date): OnboardingProfile => ({ goals: [], doneAt: now.toISOString(), skipped: true });
-

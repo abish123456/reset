@@ -67,10 +67,12 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
               <Stat n={sc.missed} label="Missed" tint={color.bad} />
             </View>
             <View style={s.hr} />
-            <View style={s.rowBetween}>
-              <Text style={s.sub}>Water</Text>
-              <Text style={s.value}>{volumeLabel(store.waterMl)} of {volumeLabel(store.waterTarget.ml)}</Text>
-            </View>
+            {store.modules.water ? (
+              <View style={s.rowBetween}>
+                <Text style={s.sub}>Water</Text>
+                <Text style={s.value}>{volumeLabel(store.waterMl)} of {volumeLabel(store.waterTarget.ml)}</Text>
+              </View>
+            ) : null}
             {store.steps.steps ? (
               <View style={s.rowBetween}>
                 <Text style={s.sub}>Steps</Text>
@@ -95,10 +97,12 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
                 <Text style={s.value}>{durationLabel(sleptMin(store.nights[store.today]!))}</Text>
               </View>
             ) : null}
-            <View style={s.rowBetween}>
-              <Text style={s.sub}>Spent</Text>
-              <Text style={s.value}>{inr(store.spentToday)} of {inr(store.money.dailyLimit)}</Text>
-            </View>
+            {store.modules.money ? (
+              <View style={s.rowBetween}>
+                <Text style={s.sub}>Spent</Text>
+                <Text style={s.value}>{inr(store.spentToday)} of {inr(store.money.dailyLimit)}</Text>
+              </View>
+            ) : null}
           </Card>
 
           <Overline>{`Still open · ${left.length}`}</Overline>

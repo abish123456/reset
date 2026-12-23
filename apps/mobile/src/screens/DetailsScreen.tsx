@@ -89,7 +89,7 @@ export function DetailsScreen({ onBack }: { onBack: () => void }) {
             {editing.id ? <Button kind="soft" icon="trash-2" label="Delete place" onPress={async () => { await store.removePlace(editing.id!); setEditing(null); }} /> : null}
           </View>
         ) : <Button kind="soft" icon="plus" label="Add a place" onPress={addPlace} />}
-        <Text style={s.small}>Names and addresses for now. Arrival reminders and travel times will need the phone's location, which comes with travel.</Text>
+        <Text style={s.small}>Names and addresses. Travel uses them to open a route in Google Maps; your location is not used.</Text>
       </Card>
 
       <Card>
