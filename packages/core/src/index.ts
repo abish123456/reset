@@ -28,3 +28,4 @@ export * from './office';
 export * from './walking';
 export * from './travel';
 export * from './weather';
+export * from './summaries';

@@ -1,6 +1,8 @@
 import type { DayRecord } from './dailyReset';
 import { addDays, localDay } from './dates';
 import { inr } from './money';
+import { durationLabel } from './sleep';
+import { hasEntry, type ModuleDay } from './summaries';
 import type { Expense, FocusSession, SkipReason, SkipRecord, Task } from './types';
 
 /** Patterns look this far back, whatever period the metrics show. */
@@ -16,7 +18,7 @@ export interface Metric {
 }
 
 export interface Pattern {
-  id: 'energy' | 'timeOfDay' | 'skipDay' | 'money';
+  id: 'energy' | 'timeOfDay' | 'skipDay' | 'money' | 'sleepTasks' | 'waterTasks' | 'walkSleep';
   title: string;
   text: string;
   /** How much data this rests on. Always shown with the pattern. */
@@ -44,6 +46,8 @@ export interface Insights {
 export interface InsightsInput {
   tasks: Task[]; skips: SkipRecord[]; focus: FocusSession[]; expenses: Expense[]; records: DayRecord[];
   today: string; period: InsightPeriod;
+  /** Water, sleep, steps and the rest, for the last PATTERN_DAYS. */
+  log?: ModuleDay[];
 }
 
 const dayOf = (iso: string | null): string | null => (iso ? localDay(new Date(iso)) : null);
@@ -98,6 +102,7 @@ export function buildInsights(input: InsightsInput): Insights {
     focus.forEach((f) => add(dayOf(f.startedAt)));
     expenses.forEach((e) => add(e.day));
     records.forEach((r) => add(r.day));
+    input.log?.forEach((d) => { if (hasEntry(d)) add(d.day); });
     return s;
   };
 
@@ -115,7 +120,10 @@ export function buildInsights(input: InsightsInput): Insights {
     activeDays: activeIn(start, today).size,
     skipTotal: sum(skipReasons.map((r) => r.count)),
     skipReasons,
-    patterns: findPatterns({ doneTasks, skips, expenses, records, today, from: patternFrom }),
+    patterns: [
+      ...findPatterns({ doneTasks, skips, expenses, records, today, from: patternFrom }),
+      ...acrossModules((input.log ?? []).filter((d) => d.day >= patternFrom && d.day <= today), doneTasks, today),
+    ],
     patternDays: activeIn(patternFrom, today).size,
   };
 }
@@ -191,6 +199,75 @@ function findPatterns(a: { doneTasks: Task[]; skips: SkipRecord[]; expenses: Exp
 }
 
 const inRange = (d: string | null, from: string, to: string) => !!d && d >= from && d <= to;
+
+/** A pattern between two modules needs this many days with both, and this many on each side. */
+const BOTH_DAYS = 14;
+const EACH_SIDE = 5;
+const SHORT_NIGHT_MIN = 390;
+
+function split<T>(items: T[], test: (x: T) => boolean): [T[], T[]] | null {
+  const yes = items.filter(test), no = items.filter((x) => !test(x));
+  return items.length >= BOTH_DAYS && yes.length >= EACH_SIDE && no.length >= EACH_SIDE ? [yes, no] : null;
+}
+
+const basisOf = (all: number, a: string, b: string) => `Based on ${all} days (${a}, ${b}). A pattern, not a cause.`;
+
+/** Sleep, water and walking against what else happened that day. */
+function acrossModules(log: ModuleDay[], doneTasks: Task[], today: string): Pattern[] {
+  const out: Pattern[] = [];
+  const doneByDay = new Map<string, number>();
+  for (const t of doneTasks) { const d = dayOf(t.completedAt)!; doneByDay.set(d, (doneByDay.get(d) ?? 0) + 1); }
+  const firstTask = [...doneByDay.keys()].sort()[0];
+  // Finished days only, from when tasks were first used.
+  const withTasks = firstTask ? log.filter((d) => d.day >= firstTask && d.day < today) : [];
+  const done = (days: ModuleDay[]) => round1(avg(days.map((d) => doneByDay.get(d.day) ?? 0)));
+
+  const sleep = split(withTasks.filter((d) => d.sleep !== null), (d) => d.sleep! < SHORT_NIGHT_MIN);
+  if (sleep) {
+    const [short, other] = sleep;
+    const s = done(short), o = done(other);
+    out.push({
+      id: 'sleepTasks', title: 'Sleep and tasks',
+      text: Math.abs(s - o) < 0.5
+        ? `You finished about the same after under 6.5 hours of sleep (${taskCount(s)}) as after more (${fmt(o)}).`
+        : `On days you slept under 6.5 hours you finished ${taskCount(s)} on average. On other days, ${fmt(o)}.`,
+      basis: basisOf(short.length + other.length, `${short.length} short nights`, `${other.length} longer`),
+    });
+  }
+
+  const water = split(withTasks.filter((d) => d.water !== null), (d) => d.waterMet);
+  if (water) {
+    const [met, not] = water;
+    const m = done(met), n = done(not);
+    if (Math.abs(m - n) >= 0.5) {
+      out.push({
+        id: 'waterTasks', title: 'Water and tasks',
+        text: `On days you reached your water target you finished ${taskCount(m)} on average. On other days, ${fmt(n)}.`,
+        basis: basisOf(met.length + not.length, `${met.length} on target`, `${not.length} under`),
+      });
+    }
+  }
+
+  // Walking on one day against the sleep of the night that followed.
+  const byDay = new Map(log.map((d) => [d.day, d]));
+  const pairs = log.flatMap((d) => {
+    const night = byDay.get(addDays(d.day, 1))?.sleep;
+    return d.steps !== null && night !== null && night !== undefined ? [{ met: d.stepsMet, night }] : [];
+  });
+  const walk = split(pairs, (p) => p.met);
+  if (walk) {
+    const [met, not] = walk;
+    const m = Math.round(avg(met.map((p) => p.night))), n = Math.round(avg(not.map((p) => p.night)));
+    if (Math.abs(m - n) >= 15) {
+      out.push({
+        id: 'walkSleep', title: 'Walking and sleep',
+        text: `After days you reached your step goal you slept ${durationLabel(m)} on average. After other days, ${durationLabel(n)}.`,
+        basis: basisOf(met.length + not.length, `${met.length} on goal`, `${not.length} under`),
+      });
+    }
+  }
+  return out;
+}
 
 /** "+2 vs the 7 days before", "same as the 7 days before". Says nothing when neither period has data. */
 export function periodDelta(now: number, before: number, period: InsightPeriod, format: (n: number) => string = String): string | null {

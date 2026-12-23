@@ -1,4 +1,4 @@
-import { LATER_DAYS, LEFTOVER_CHOICES, durationLabel, inr, leftovers, sleptMin, suggestPriorities, volumeLabel, type LeftoverChoice } from '@reset/core';
+import { LATER_DAYS, LEFTOVER_CHOICES, durationLabel, inr, leftovers, localDay, sleptMin, travelTotals, workedMin, suggestPriorities, volumeLabel, type LeftoverChoice } from '@reset/core';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Icon, Overline } from '../components/ui';
@@ -22,6 +22,8 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
   const left = useMemo(() => open.filter((t) => !t.repeat), [open]);
   const habits = open.length - left.length;
   const sc = store.scorecard;
+  const travelled = travelTotals(store.trips.filter((t) => localDay(new Date(t.leftAt)) === store.today)).minutes;
+  const atWork = workedMin(store.officeLog[store.today]);
 
   if (store.dayRecord) return <DayClosed onClose={onClose} />;
 
@@ -69,6 +71,24 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
               <Text style={s.sub}>Water</Text>
               <Text style={s.value}>{volumeLabel(store.waterMl)} of {volumeLabel(store.waterTarget.ml)}</Text>
             </View>
+            {store.steps.steps ? (
+              <View style={s.rowBetween}>
+                <Text style={s.sub}>Steps</Text>
+                <Text style={s.value}>{store.steps.steps.toLocaleString('en-IN')}</Text>
+              </View>
+            ) : null}
+            {travelled ? (
+              <View style={s.rowBetween}>
+                <Text style={s.sub}>Travel</Text>
+                <Text style={s.value}>{durationLabel(travelled)}</Text>
+              </View>
+            ) : null}
+            {atWork !== null ? (
+              <View style={s.rowBetween}>
+                <Text style={s.sub}>At work</Text>
+                <Text style={s.value}>{durationLabel(atWork)}</Text>
+              </View>
+            ) : null}
             {store.nights[store.today] ? (
               <View style={s.rowBetween}>
                 <Text style={s.sub}>Sleep last night</Text>

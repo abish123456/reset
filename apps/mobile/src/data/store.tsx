@@ -250,6 +250,8 @@ interface Store {
   setLockGrace(sec: number): Promise<void>;
   /** Every closed day (Daily Reset record), read from storage. Insights uses it for energy patterns. */
   loadDayRecords(): Promise<DayRecord[]>;
+  /** Every stored setting, for views that look back further than the screens keep in memory. */
+  loadSettings(): Promise<Record<string, unknown>>;
   /** Save everything as one JSON backup, or one table as a CSV. Returns a short message for the screen. */
   exportData(kind: 'backup' | CsvKind): Promise<string>;
 }
@@ -1188,6 +1190,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.setSetting('lock.settings', next);
         setLockState(next);
       },
+      loadSettings: () => repo.current!.listSettings(),
       async loadDayRecords() {
         const all = await repo.current!.listSettings();
         return Object.entries(all)

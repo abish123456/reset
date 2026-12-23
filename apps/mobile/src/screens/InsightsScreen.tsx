@@ -1,4 +1,7 @@
-import { buildInsights, focusLabel, inr, periodDelta, blockerTip, type InsightPeriod } from '@reset/core';
+import {
+  PATTERN_DAYS, addDays, areaSummaries, blockerTip, buildInsights, focusLabel, inr, modeLabel, monthDetail, oneThing, periodDelta, readLog,
+  type AreaId, type InsightPeriod,
+} from '@reset/core';
 import type { DayRecord } from '@reset/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -18,14 +21,24 @@ function Spark({ values, label }: { values: number[]; label: string }) {
   );
 }
 
-function Metric({ label, value, values, delta, up, sparkLabel }: { label: string; value: string; values?: number[]; delta: string | null; up?: boolean; sparkLabel?: string }) {
+function Metric({ label, value, values, delta, up, sparkLabel, detail, per }: { label: string; value: string; values?: number[]; delta: string | null; up?: boolean; sparkLabel?: string; detail?: string; per?: string }) {
   return (
     <Card style={s.metric}>
       <Text style={s.small}>{label}</Text>
-      <Text style={s.big} accessibilityLabel={`${label}: ${value}`}>{value}</Text>
+      <Text style={s.big} accessibilityLabel={`${label}: ${value}${per ? ` ${per}` : ''}`}>{value}{per ? <Text style={s.small}> {per}</Text> : null}</Text>
+      {detail ? <Text style={s.small}>{detail}</Text> : null}
       {values ? <Spark values={values} label={sparkLabel ?? `${label} by day`} /> : null}
       {delta ? <Chip label={delta} tone={up ? 'ok' : undefined} /> : null}
     </Card>
+  );
+}
+
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={s.between} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text style={s.small}>{label}</Text>
+      <Text style={s.strong}>{value}</Text>
+    </View>
   );
 }
 
@@ -34,19 +47,32 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
   const store = useStore();
   const [period, setPeriod] = useState<InsightPeriod>(7);
   const [records, setRecords] = useState<DayRecord[] | null>(null);
+  const [settings, setSettings] = useState<Record<string, unknown>>({});
 
   useEffect(() => {
     let alive = true;
     store.loadDayRecords().then((r) => { if (alive) setRecords(r); });
+    store.loadSettings().then((all) => { if (alive) setSettings(all); });
     return () => { alive = false; };
     // Reload when a day gets closed or the data otherwise changes under us.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.dayRecord, store.tasks.length]);
+  }, [store.dayRecord, store.tasks.length, store.drinks, store.nights, store.trips, store.officeLog, store.steps.steps]);
+
+  const log = useMemo(() => readLog(settings, addDays(store.today, -(PATTERN_DAYS - 1)), store.today), [settings, store.today]);
 
   const data = useMemo(
-    () => buildInsights({ tasks: store.tasks, skips: store.skips, focus: store.focusSessions, expenses: store.expenses, records: records ?? [], today: store.today, period }),
-    [store.tasks, store.skips, store.focusSessions, store.expenses, records, store.today, period],
+    () => buildInsights({ tasks: store.tasks, skips: store.skips, focus: store.focusSessions, expenses: store.expenses, records: records ?? [], today: store.today, period, log }),
+    [store.tasks, store.skips, store.focusSessions, store.expenses, records, store.today, period, log],
   );
+
+  // A part switched off on Home is left out here too.
+  const shown: Record<AreaId, boolean> = { water: store.modules.water, sleep: store.modules.sleep, steps: store.modules.walking, travel: store.modules.travel, work: store.modules.office };
+  const areas = areaSummaries(log, store.today, period).filter((a) => shown[a.id]);
+  const tip = period === 7 ? oneThing(areas) : null;
+  const month = period === 30 ? monthDetail(settings, store.details.officeDays, store.leaveDays, store.today, period) : null;
+  const spending = Object.entries(
+    store.expenses.filter((e) => e.day >= data.start && e.day <= data.end).reduce<Record<string, number>>((sum, e) => ({ ...sum, [e.category]: (sum[e.category] ?? 0) + e.amount }), {}),
+  ).sort((a, b) => b[1] - a[1]);
 
   const top = data.skipReasons[0];
   const maxSkip = top?.count ?? 1;
@@ -71,6 +97,58 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
         <Metric label="Spent" value={inr(data.spent.total)} values={data.spent.perDay} delta={periodDelta(data.spent.total, data.spent.prev, period, inr)} />
         <Metric label="Days closed" value={`${data.closedDays} of ${period}`} delta={data.closedDays === 0 ? 'Daily Reset closes a day' : null} />
       </View>
+
+      {areas.length ? (
+        <View style={{ gap: space.sm }}>
+          <Overline>{period === 7 ? 'This week, on average' : 'This month, on average'}</Overline>
+          <View style={s.grid}>
+            {areas.map((a) => <Metric key={a.id} label={a.title} value={a.value} per={a.per} detail={a.detail} values={a.perDay} delta={a.change} up={a.better} />)}
+          </View>
+        </View>
+      ) : null}
+
+      {tip ? (
+        <Card style={{ gap: space.sm }}>
+          <Overline>One thing to try</Overline>
+          <Text style={s.strong}>{tip}</Text>
+        </Card>
+      ) : null}
+
+      {month && store.modules.office && month.attendance ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.strong}>Attendance and leave</Text>
+          <Line label="At the office" value={dayWord(month.attendance.office)} />
+          <Line label="Work from home" value={dayWord(month.attendance.wfh)} />
+          {month.attendance.halfDay ? <Line label="Half days" value={String(month.attendance.halfDay)} /> : null}
+          <Line label="Leave" value={dayWord(month.attendance.leave)} />
+          {month.attendance.holiday ? <Line label="Holidays" value={dayWord(month.attendance.holiday)} /> : null}
+        </Card>
+      ) : null}
+
+      {month && store.modules.sleep && month.sleepNights ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.strong}>Sleep times</Text>
+          <Text style={s.small}>
+            {month.consistency === null
+              ? `${month.sleepNights} ${month.sleepNights === 1 ? 'night' : 'nights'} recorded. Three are needed to say how steady your times are.`
+              : `Your bed and wake times were ${month.consistency} over ${month.sleepNights} nights.`}
+          </Text>
+        </Card>
+      ) : null}
+
+      {month && store.modules.travel && month.travel.byMode.length ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.strong}>Travel by mode</Text>
+          {month.travel.byMode.map((m) => <Line key={m.mode} label={`${modeLabel(m.mode)} · ${m.trips} ${m.trips === 1 ? 'trip' : 'trips'}`} value={`${m.minutes} min`} />)}
+        </Card>
+      ) : null}
+
+      {month && spending.length ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.strong}>Spending by category</Text>
+          {spending.map(([category, amount]) => <Line key={category} label={category} value={inr(amount)} />)}
+        </Card>
+      ) : null}
 
       <Card style={{ gap: space.md }}>
         <View style={s.between}>
