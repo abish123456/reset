@@ -1,6 +1,6 @@
-import { clockLabel, dayLabel, distanceLabel, distanceM, stepGoal, stride, suggestedGoal, walkedMin, walkingMin } from '@reset/core';
+import { clockLabel, dayLabel, distanceLabel, distanceM, measuredM, stepGoal, stride, suggestedGoal, walkedMin, walkingMin } from '@reset/core';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { BackButton, Button, Card, Icon, NumberField, Overline, Pills, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
@@ -33,7 +33,18 @@ export function WalkScreen({ onBack }: { onBack: () => void }) {
         {steps >= goal ? <Text style={s.ok}>Goal reached.</Text> : null}
         <Text style={s.small}>About {distanceLabel(distanceM(steps, step.cm))} · about {walkingMin(steps)} min of walking</Text>
         <Text style={s.small}>{from === 'phone' ? 'Counted by this phone.' : 'From the walks you timed or added.'}</Text>
+        {measuredM(store.walks) > 0 ? <Text style={s.small}>Measured by location today: {distanceLabel(measuredM(store.walks))}.</Text> : null}
         {store.walkStartedAt ? <Text style={s.body}>Walking for {goingMin} min, since {clockLabel(store.walkStartedAt)}</Text> : null}
+        {store.canMeasureWalk ? (
+          <View style={s.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.body}>Measure distance</Text>
+              <Text style={s.small}>{store.walkStartedAt ? 'Change this between walks.' : 'Uses your location while a walk runs, and shows a notification.'}</Text>
+            </View>
+            <Switch value={store.walkMeasure} disabled={!!store.walkStartedAt} trackColor={{ true: color.accent }} accessibilityLabel="Measure walk distance"
+              onValueChange={async (v) => { setNote((await store.setWalkMeasure(v)) ? null : 'Location was not allowed, so distance stays an estimate.'); }} />
+          </View>
+        ) : null}
         <Button icon={store.walkStartedAt ? 'square' : 'play'} label={store.walkStartedAt ? 'Stop walk' : 'Start walk'} onPress={() => void toggle()} />
         {store.walkStartedAt ? <Button kind="soft" label="Cancel this walk" onPress={() => void store.cancelWalk()} /> : null}
         {note ? <Text style={s.small}>{note}</Text> : null}
@@ -77,7 +88,7 @@ export function WalkScreen({ onBack }: { onBack: () => void }) {
         {store.walks.map((w) => (
           <View key={w.id} style={s.walk}>
             <Text style={s.body}>{w.minutes} min</Text>
-            <Text style={[s.small, { flex: 1 }]}>{clockLabel(w.at)}{w.steps ? ` · ${count(w.steps)} steps` : ''}</Text>
+            <Text style={[s.small, { flex: 1 }]}>{clockLabel(w.at)}{w.steps ? ` · ${count(w.steps)} steps` : ''}{w.metres ? ` · ${distanceLabel(w.metres)} measured` : ''}</Text>
             <Pressable onPress={() => store.removeWalk(w.id)} accessibilityRole="button" accessibilityLabel={`Remove ${w.minutes} minute walk`} style={s.remove}><Icon name="x" size={18} tint={color.text2} /></Pressable>
           </View>
         ))}

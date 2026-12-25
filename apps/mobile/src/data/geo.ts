@@ -78,7 +78,7 @@ export function dropEvents(before: number): void {
 }
 
 /** Follows the route until stopped, with a notification showing the whole time. */
-export async function startMeasuring(): Promise<boolean> {
+export async function startMeasuring(what: 'trip' | 'walk'): Promise<boolean> {
   if (!native) return false;
   try {
     if (!(await askForLocation())) return false;
@@ -86,7 +86,11 @@ export async function startMeasuring(): Promise<boolean> {
     await Location.startLocationUpdatesAsync(TRACK_TASK, {
       accuracy: Location.Accuracy.High,
       distanceInterval: 30,
-      foregroundService: { notificationTitle: 'Measuring your trip', notificationBody: 'Stops when you tap Arrived.', killServiceOnDestroy: false },
+      foregroundService: {
+        notificationTitle: `Measuring your ${what}`,
+        notificationBody: what === 'walk' ? 'Stops when you stop the walk.' : 'Stops when you tap Arrived.',
+        killServiceOnDestroy: false,
+      },
     });
     return true;
   } catch {

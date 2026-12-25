@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "RE:SET",
+  "productName": "RESET",
   "version": "0.1.0",
   "identifier": "app.reset.desktop",
   "build": {
-    "beforeDevCommand": "npm --prefix ../../.. run web:mobile",
+    "beforeDevCommand": "npm --prefix ../.. run web:mobile",
     "devUrl": "http://localhost:8081",
-    "beforeBuildCommand": "npm --prefix ../../.. run build:mobile-web",
+    "beforeBuildCommand": "npm --prefix ../.. run build:mobile-web",
     "frontendDist": "../../mobile/dist"
   },
   "app": {
@@ -14,12 +14,13 @@
       { "title": "RE:SET", "width": 1280, "height": 800, "minWidth": 900, "minHeight": 600, "resizable": true }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://*.supabase.co wss://*.supabase.co http://localhost:8081 ws://localhost:8081"
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com https://geocoding-api.open-meteo.com http://localhost:8081 ws://localhost:8081"
     }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

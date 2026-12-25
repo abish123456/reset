@@ -9,7 +9,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] Database schema with row-level security
 - [ ] Create private GitHub repo and push (needs your OK and your GitHub login)
 - [ ] Create free Supabase project and add keys (you do this once; steps in `supabase/README.md`)
-- [ ] Install Rust so the desktop shell can build
+- [x] Install Rust so the desktop shell can build (with Microsoft C++ build tools)
 
 ## M1. Daily loop on one phone, no accounts (offline only)
 - [x] S  Navigation: tab bar (Home, Day, Quick add, Health, Insights). Settings is a gear on Home
@@ -65,9 +65,9 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Attendance calendar, Leave pauses reminders (built in M1 as Office; streaks do not exist yet)
 
 ## M5. Desktop
-- [ ] M  Responsive desktop layout with sidebar (prototype: desktop mode)
-- [ ] M  Tauri: system notifications, tray, global Quick add shortcut (Ctrl+K)
-- [ ] S  Windows installer build
+- [x] M  Responsive desktop layout with sidebar (from 900 wide, a side menu replaces the bottom bar). Browser-tested at 1280x800; screens keep their back arrow
+- [x] M  Tauri: system notifications, tray, global Quick add shortcut (Ctrl+Alt+K from anywhere, Ctrl+K inside the app). Tested in the built app; the tray menu itself was not clicked
+- [x] S  Windows installer build (`npm run build -w @reset/desktop`). The installer has not been run yet; it is unsigned, so Windows may warn
 
 ## M6. Private beta
 - [ ] M  Android build with EAS free tier, share with friends
@@ -75,7 +75,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] S  Before any Play Store release: Google asks for a declaration and a privacy policy for reading steps from Health Connect
 - [ ] S  Before any Play Store release: background location and the location foreground service need Google's review
 - [x] S  A step habit that ticks itself (chosen on the Walking screen; ticks past days of the last week too). Browser-tested with timed walks, NOT tried with a phone's step count
-- [ ] S  Distance by location for timed walks
+- [x] S  Distance by location for timed walks (a switch on the Walking screen; a trip takes priority). Browser-tested with a pretend location, NOT tried on a phone
 - [ ] S  Crash and feedback channel
 - [ ] S  Weekly "open the app" reminder so the free Supabase project does not pause
 

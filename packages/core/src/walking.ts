@@ -50,6 +50,8 @@ export interface Walk {
   minutes: number;
   /** Null when nothing counted them. */
   steps: number | null;
+  /** Measured by location, when that was on. */
+  metres?: number;
 }
 
 export const walkKey = (day: string, id: string) => `walk:${day}:${id}`;
@@ -64,12 +66,13 @@ export function walksOn(settings: Record<string, unknown>, day: string): Walk[] 
     if (!key.startsWith(prefix)) continue;
     const w = value as Partial<Walk> | null;
     if (w && typeof w.minutes === 'number' && w.minutes > 0 && typeof w.at === 'string') {
-      out.push({ id: key.slice(prefix.length), at: w.at, minutes: w.minutes, steps: typeof w.steps === 'number' ? w.steps : null });
+      out.push({ id: key.slice(prefix.length), at: w.at, minutes: w.minutes, steps: typeof w.steps === 'number' ? w.steps : null, ...(typeof w.metres === 'number' && w.metres > 0 ? { metres: w.metres } : {}) });
     }
   }
   return out.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
 }
 
+export const measuredM = (walks: Walk[]) => walks.reduce((sum, w) => sum + (w.metres ?? 0), 0);
 export const walkedMin = (walks: Walk[]) => walks.reduce((sum, w) => sum + w.minutes, 0);
 export const walkSteps = (walks: Walk[]) => walks.reduce((sum, w) => sum + (w.steps ?? w.minutes * STEPS_PER_MIN), 0);
 

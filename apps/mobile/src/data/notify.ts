@@ -20,6 +20,7 @@ export interface NotifResponse {
 }
 
 export const canScheduleOnDevice = true;
+export const onComputer = false;
 
 /** True when alarms ring until answered. */
 export const canRing = ringer !== null;

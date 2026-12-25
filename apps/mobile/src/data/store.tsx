@@ -23,7 +23,7 @@ import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authService } from './authService';
-import { startMeasuring, stopMeasuring } from './geo';
+import { askForLocation, canNoticeTrips, startMeasuring, stopMeasuring } from './geo';
 import { useAutoTravel, type AutoTravel } from './useAutoTravel';
 import { openRepo } from './db';
 import * as notify from './notify';
@@ -85,6 +85,11 @@ interface Store {
   addStepHabit(): Promise<void>;
   /** When the walk going on now started, or null. */
   walkStartedAt: string | null;
+  /** Measuring a timed walk's distance by location: whether this device can, and whether it is on. */
+  canMeasureWalk: boolean;
+  walkMeasure: boolean;
+  /** False if location was not allowed. */
+  setWalkMeasure(on: boolean): Promise<boolean>;
   /** "unavailable": this device cannot count steps. "off": it can, once allowed. */
   stepAccess: 'unavailable' | 'off' | 'on';
   setWalkSettings(patch: Partial<WalkSettings>): Promise<void>;
@@ -336,6 +341,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** Days the walking habit has already been dealt with. */
   const tickedRef = useRef<string[]>([]);
   const [walkStartedAt, setWalkStartedAt] = useState<string | null>(null);
+  const [walkMeasure, setWalkMeasureState] = useState(false);
+  /** A trip and a walk share one measurement: whichever this says owns it. */
+  const measuringRef = useRef<'trip' | 'walk' | null>(null);
   const [waterSettings, setWaterState] = useState<WaterSettings>(() => mergeWaterSettings(null));
   const [sleepSettings, setSleepState] = useState<SleepSettings>(() => mergeSleepSettings(null));
   const [inBedSince, setInBedSince] = useState<string | null>(null);
@@ -490,6 +498,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAnswered(answeredRef.current);
         setInBedSince((await r.getSetting<string>('sleep.inBed')) ?? null);
         setWalkStartedAt((await r.getSetting<string>('walk.active')) ?? null);
+        setWalkMeasureState((await r.getSetting<boolean>('walk.measure')) ?? false);
+        measuringRef.current = (await r.getSetting<'trip' | 'walk'>('geo.measuring')) ?? null;
         tripRef.current = (await r.getSetting<ActiveTrip>('trip.active')) ?? null;
         setTripState(tripRef.current);
         setWeather((await r.getSetting<Weather>('weather.cache')) ?? null);
@@ -804,10 +814,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setTripState(next);
       await repo.current!.setSetting('trip.active', next);
     };
+    const measureFor = async (what: 'trip' | 'walk') => {
+      if (!(await startMeasuring(what))) return;
+      measuringRef.current = what;
+      await repo.current!.setSetting('geo.measuring', what);
+    };
+    /** The kilometres measured for this, or null. Leaves the other one's measurement alone. */
+    const measured = async (what: 'trip' | 'walk'): Promise<number | null> => {
+      // A trip begun before owners were noted has none.
+      if (what === 'trip' ? measuringRef.current === 'walk' : measuringRef.current !== 'walk') return null;
+      measuringRef.current = null;
+      await repo.current!.setSetting('geo.measuring', null);
+      return stopMeasuring();
+    };
     const startTripAt = async (from: string, to: string, mode: TravelMode, at: Date) => {
       if (tripRef.current || from === to) return;
       await keepActive({ from, to, mode, leftAt: at.toISOString() });
-      if (auto.measureRef.current) await startMeasuring();
+      // A trip takes over from a walk being measured.
+      if (auto.measureRef.current) await measureFor('trip');
     };
     const keepTrip = async (trip: Trip) => {
       const { id, ...record } = trip;
@@ -906,10 +930,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     const todayWalks = walkLog[today] ?? [];
     const stepHabits = activeSeries(tasks).map((t) => ({ seriesId: t.seriesId!, title: t.title }));
-    const keepWalk = async (start: Date, minutes: number, steps: number | null) => {
+    const keepWalk = async (start: Date, minutes: number, steps: number | null, metres: number | null = null) => {
       const day = localDay(start);
-      const walk = { id: Crypto.randomUUID(), at: start.toISOString(), minutes, steps };
-      await repo.current!.setSetting(walkKey(day, walk.id), { at: walk.at, minutes, steps });
+      const record = { at: start.toISOString(), minutes, steps, ...(metres ? { metres } : {}) };
+      const walk = { id: Crypto.randomUUID(), ...record };
+      await repo.current!.setSetting(walkKey(day, walk.id), record);
       setWalkLog((log) => ({ ...log, [day]: [...(log[day] ?? []), walk] }));
     };
     const endWalk = async () => {
@@ -934,16 +959,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const now = new Date();
         const minutes = (now.getTime() - Date.parse(going.leftAt)) / 60_000;
         await keepActive(null);
-        const measured = await stopMeasuring();
+        const tracked = await measured('trip');
         if (minutes < 1 || minutes > MAX_TRIP_MIN) return null;
-        const km = measured ?? travelRef.current.distances[routeKey(going.from, going.to)] ?? null;
+        const km = tracked ?? travelRef.current.distances[routeKey(going.from, going.to)] ?? null;
         const done: Trip = { ...going, id: Crypto.randomUUID(), arrivedAt: now.toISOString(), km };
         await keepTrip(done);
         return done;
       },
       async cancelTrip() {
         await keepActive(null);
-        await stopMeasuring();
+        await measured('trip');
       },
       auto,
       async saveNoticedTrip(noticed, mode) {
@@ -1002,10 +1027,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setTick((n) => n + 1);
         return granted;
       },
+      canMeasureWalk: canNoticeTrips,
+      walkMeasure,
+      async setWalkMeasure(on) {
+        if (on && !(await askForLocation())) return false;
+        setWalkMeasureState(on);
+        await repo.current!.setSetting('walk.measure', on);
+        return true;
+      },
       async startWalk() {
         const at = new Date().toISOString();
         await repo.current!.setSetting('walk.active', at);
         setWalkStartedAt(at);
+        if (walkMeasure && !tripRef.current) await measureFor('walk');
       },
       async stopWalk() {
         if (!walkStartedAt) return false;
@@ -1013,12 +1047,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const now = new Date();
         const minutes = Math.round((now.getTime() - start.getTime()) / 60_000);
         await endWalk();
+        const km = await measured('walk');
         if (minutes < 1) return false;
         const counted = await stepsBetween(start, now).catch(() => 0);
-        await keepWalk(start, Math.min(minutes, 600), counted > 0 ? counted : null);
+        await keepWalk(start, Math.min(minutes, 600), counted > 0 ? counted : null, km ? Math.round(km * 1000) : null);
         return true;
       },
-      cancelWalk: endWalk,
+      async cancelWalk() {
+        await endWalk();
+        await measured('walk');
+      },
       async addWalk(minutes) {
         await keepWalk(new Date(Date.now() - minutes * 60_000), minutes, null);
       },
@@ -1511,7 +1549,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow, auto]);
+  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, walkMeasure, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow, auto]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

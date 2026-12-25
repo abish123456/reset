@@ -19,7 +19,7 @@ export function readEvents(): GeoEvent[] {
 export function dropEvents(before: number): void {
   if (fake) localStorage.setItem('reset.fakegeo', JSON.stringify(readEvents().filter((e) => e.at >= before)));
 }
-export const startMeasuring = async (): Promise<boolean> => fake;
+export const startMeasuring = async (_what: 'trip' | 'walk'): Promise<boolean> => fake;
 export const stopMeasuring = async (): Promise<number | null> => (fake ? 6.4 : null);
 
 export async function phoneCanWatch(): Promise<boolean> {

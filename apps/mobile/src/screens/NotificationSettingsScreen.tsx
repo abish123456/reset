@@ -2,7 +2,7 @@ import { SNOOZE_CHOICES, addDays, type NotificationSettings } from '@reset/core'
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Button, Card, Icon, Pills, ScreenTitle, type IconName } from '../components/ui';
 import { TimeStepper } from '../components/TimeStepper';
-import { canScheduleOnDevice } from '../data/notify';
+import { canScheduleOnDevice, onComputer } from '../data/notify';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 import { useState } from 'react';
@@ -31,8 +31,8 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
   const permLine = !s.enabled
     ? 'Off. You will still see everything in the app.'
     : store.permission === 'unsupported' ? 'Browsers cannot show alerts for a closed app. Reminders appear in the inbox here. Phones get real notifications.'
-    : store.permission === 'granted' ? 'On, this device only.'
-    : store.permission === 'denied' ? 'Blocked in your phone settings. Allow RE:SET there to get reminders.'
+    : store.permission === 'granted' ? (onComputer ? 'On. They arrive while RE:SET is open or in the tray.' : 'On, this device only.')
+    : store.permission === 'denied' ? `Blocked in your ${onComputer ? 'Windows' : 'phone'} settings. Allow RE:SET there to get reminders.`
     : 'Not allowed yet. Tap Allow to let RE:SET send reminders.';
 
   const test = async () => {
@@ -54,7 +54,7 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
           </View>
           <Switch value={s.enabled} onValueChange={(v) => set({ enabled: v })} trackColor={{ true: color.accent }} accessibilityLabel="Allow notifications" />
         </View>
-        {s.enabled && canScheduleOnDevice && store.permission === 'undetermined' ? <Button kind="soft" label="Allow on this phone" onPress={store.askPermission} /> : null}
+        {s.enabled && canScheduleOnDevice && store.permission === 'undetermined' ? <Button kind="soft" label={onComputer ? 'Allow on this computer' : 'Allow on this phone'} onPress={store.askPermission} /> : null}
         <Button kind="soft" icon="send" label="Send test reminder" onPress={test} />
         {testNote ? <Text style={st.small} accessibilityLiveRegion="polite">{testNote}</Text> : null}
       </Card>

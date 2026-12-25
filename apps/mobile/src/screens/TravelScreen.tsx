@@ -4,9 +4,10 @@ import {
   type TravelMode, type Trip,
 } from '@reset/core';
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Noticed } from '../components/Noticed';
 import { BackButton, Button, Card, Icon, NumberField, Overline, Pills, ScreenTitle } from '../components/ui';
+import { openLink } from '../data/openLink';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
@@ -93,7 +94,7 @@ export function TravelScreen({ onBack, onDetails }: { onBack: () => void; onDeta
         {note ? <Text style={s.small} accessibilityLiveRegion="polite">{note}</Text> : null}
         {atOffice ? <Button kind="soft" icon="briefcase" label="Mark me in at the office" onPress={() => { setAtOffice(false); void store.clockIn(); }} /> : null}
         {rain !== null ? <Text style={s.warn}>Rain likely ({rain}%) in the next few hours. Weather by Open-Meteo.</Text> : null}
-        {maps ? <Button kind="soft" icon="map" label="Live traffic in Google Maps" onPress={() => void Linking.openURL(maps)} /> : (
+        {maps ? <Button kind="soft" icon="map" label="Live traffic in Google Maps" onPress={() => openLink(maps)} /> : (
           <Text style={s.small}>Add an address for {name(to)} under Your details to open the route in Google Maps.</Text>
         )}
       </Card>

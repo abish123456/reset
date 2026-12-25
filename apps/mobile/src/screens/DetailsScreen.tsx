@@ -1,8 +1,9 @@
 import { WEEKLY_GOALS, daysLabel, placeName, toggleGoal, type Place, type PlaceKind } from '@reset/core';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TimePicker } from '../components/TimeStepper';
 import { BackButton, Button, Card, Icon, NumberField, Overline, Pills, ScreenTitle } from '../components/ui';
+import { openLink } from '../data/openLink';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
@@ -11,7 +12,7 @@ const KINDS: Array<{ value: PlaceKind; label: string }> = [{ value: 'home', labe
 
 const openMap = (address: string) => {
   const q = encodeURIComponent(address);
-  void Linking.openURL(Platform.OS === 'android' ? `geo:0,0?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`);
+  openLink(Platform.OS === 'android' ? `geo:0,0?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`);
 };
 
 /** Everything about the person that more than one part of the app reads, entered once. */

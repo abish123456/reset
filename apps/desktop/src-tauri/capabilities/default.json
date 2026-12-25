@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Minimum permissions for the main window. Add plugins one at a time.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "notification:default", "opener:default"]
 }
