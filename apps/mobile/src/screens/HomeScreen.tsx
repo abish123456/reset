@@ -1,4 +1,4 @@
-import { FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, workWeek, dueLine, needsAttention, type Task } from '@reset/core';
+import { sendDue, FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, workWeek, dueLine, needsAttention, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Columns, useContentWidth } from '../components/Columns';
@@ -19,7 +19,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice, onTravel, onWork, onDue }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onTravel: () => void; onWork: () => void; onDue: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice, onTravel, onWork, onDue, onFeedback }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onTravel: () => void; onWork: () => void; onDue: () => void; onFeedback: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
   const store = useStore();
   const now = new Date();
   const width = useContentWidth();
@@ -288,6 +288,15 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
             </Pressable>
           ))}
           <Button kind="soft" label="Review in Daily Reset" onPress={onReset} />
+        </Card>
+      ) : null}
+
+      {sendDue(store.feedback, store.today) ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.rowText}>Send your feedback for the week?</Text>
+          <Text style={s.small}>What you used and what you said. You see it all before it goes.</Text>
+          <Button label="See and send" onPress={onFeedback} />
+          <Button kind="soft" label="Not now" onPress={() => void store.remindFeedback(2)} />
         </Card>
       ) : null}
 

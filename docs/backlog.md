@@ -84,7 +84,8 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] S  Before any Play Store release: background location and the location foreground service need Google's review
 - [x] S  A step habit that ticks itself (chosen on the Walking screen; ticks past days of the last week too). Browser-tested with timed walks, NOT tried with a phone's step count
 - [x] S  Distance by location for timed walks (a switch on the Walking screen; a trip takes priority). Browser-tested with a pretend location, NOT tried on a phone
-- [ ] S  Crash and feedback channel
+- [x] S  Feedback from testers: a box with Skip after each thing they do, saved with what they were doing, plus what gets opened and finished. Testers send it themselves from Settings, Send feedback (offered weekly). It stays on their device until then. Browser-tested; the box and the phone's share menu are NOT tried on a phone
+- [ ] S  Crash reports (nothing tells us yet when the app crashes on a tester's phone)
 - [ ] S  Weekly "open the app" reminder so the free Supabase project does not pause
 
 ## Ideas raised on 22 Dec 2026 (not started, to be chosen)

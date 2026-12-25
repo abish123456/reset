@@ -1,5 +1,6 @@
 import {
   SHRINK_MIN,
+  addNote, countUse, mergeFeedback, remindIn, type Activity, type FeedbackState,
   type AccountState, type SignInResult, type SignUpResult,
   allEntries, entriesFor, workKey, type Project, type TimeEntry, type WorkRun,
   activeSeries, stepGoal, stepTicks, billExpenseId, allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
@@ -275,6 +276,17 @@ interface Store {
   /** Save the starter steps the user kept, their goals and notification choice. */
   completeOnboarding(answers: SetupAnswers): Promise<void>;
   skipOnboarding(): Promise<void>;
+  /** What people typed after doing things, and use counts. They stay on this device until the person sends them. */
+  feedback: FeedbackState;
+  /** What was just done and can be commented on, or null. */
+  asking: Activity | null;
+  /** Keeps the line typed about it. An empty one is a skip. */
+  answerAsk(text: string): Promise<void>;
+  setAskQuestions(on: boolean): Promise<void>;
+  /** A screen was opened. */
+  countOpen(part: string): Promise<void>;
+  /** Offer to send the feedback again in this many days. */
+  remindFeedback(days: number): Promise<void>;
   /** Optional account. The app works fully without one; signing out never removes local data. */
   account: AccountState;
   /** False when this build has no server details. */
@@ -393,6 +405,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [tick, setTick] = useState(0);
   const [profile, setProfile] = useState<OnboardingProfile | null>(null);
   const [account, setAccount] = useState<AccountState>({ status: 'loading' });
+  const [feedback, setFeedback] = useState<FeedbackState>(() => mergeFeedback(null));
+  const feedbackRef = useRef(feedback);
+  const [asking, setAsking] = useState<Activity | null>(null);
   const [onboardingNeeded, setOnboardingNeeded] = useState(false);
   const [lock, setLockState] = useState<LockSettings>(() => mergeLockSettings(null));
   const [lockSupported, setLockSupported] = useState<boolean | null>(null);
@@ -484,6 +499,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setProjects((all['work.projects'] as Project[] | undefined) ?? []);
       setWorkEntries(allEntries(all));
       duesRef.current = allDues(all);
+      feedbackRef.current = mergeFeedback(all['feedback'] as Partial<FeedbackState> | undefined);
+      setFeedback(feedbackRef.current);
       setDues(duesRef.current);
       return;
     }
@@ -791,6 +808,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const t = find(id);
       if (t) await persist(fn(t, new Date()));
     };
+    const keepFeedback = async (next: FeedbackState) => {
+      feedbackRef.current = next;
+      setFeedback(next);
+      await repo.current!.setSetting('feedback', next);
+    };
+    /** Something was done: count it, and offer a box to say something about it. */
+    const finished = async (what: Activity) => {
+      if (feedbackRef.current.ask) setAsking(what);
+      await keepFeedback(countUse(feedbackRef.current, `done:${what}`, today));
+    };
     const addWater = async (ml?: number) => {
       const amount = Math.round(ml ?? waterSettings.cupMl);
       if (!(amount > 0)) return;
@@ -798,6 +825,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const drink = { id: Crypto.randomUUID(), at: new Date().toISOString(), ml: Math.min(amount, 2000) };
       await repo.current!.setSetting(drinkKey(today, drink.id), { at: drink.at, ml: drink.ml });
       setDrinks((ds) => [...ds, drink]);
+      await finished('water');
     };
     const goToBed = async () => {
       const at = new Date().toISOString();
@@ -807,6 +835,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const keepNight = async (wakeDay: string, night: SleepNight) => {
       await repo.current!.setSetting(sleepKey(wakeDay), night);
       setNights((n) => ({ ...n, [wakeDay]: night }));
+      await finished('sleep');
     };
     const wakeUpAt = async (now: Date) => {
       const bedAt = (await repo.current!.getSetting<string>('sleep.inBed')) ?? null;
@@ -846,6 +875,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await repo.current!.setSetting(tripKey(localDay(new Date(trip.leftAt)), id), record);
       tripsRef.current = [...tripsRef.current, trip].sort((a, b) => a.leftAt.localeCompare(b.leftAt));
       setTrips(tripsRef.current);
+      await finished('trip');
     };
     const putOfficeDay = async (day: string, record: OfficeDay | null) => {
       const next = { ...officeRef.current };
@@ -880,6 +910,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Tapping on a day off means you did work.
       const working = type === 'office' || type === 'wfh' || type === 'half-day' ? type : 'office';
       await saveOfficeDay(day, { type: working, [which]: clockLabel(now.toISOString()) });
+      await finished('office');
     };
     const saveSnoozes = async (next: PlannedNotification[]) => {
       snoozesRef.current = next;
@@ -896,6 +927,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const due = duesRef.current.find((d) => d.id === id);
       if (!due || due.finished) return;
       await keepDue(finishDue(due, localDay(when)));
+      await finished('bill');
       // With Money on, paying a bill is recorded there too.
       if (!modules.money || !due.amount) return;
       const paid = newExpense({ title: due.title, amount: due.amount, category: 'Bills', pay: 'UPI' }, when, billExpenseId(due.id, due.date));
@@ -944,7 +976,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       else if (item.taskId) {
         const t = find(item.taskId);
-        if (t && t.status !== 'done') await persist(complete(t, now));
+        if (t && t.status !== 'done') {
+          await persist(complete(t, now));
+          await finished('task');
+        }
       }
     };
     const todayWalks = walkLog[today] ?? [];
@@ -955,6 +990,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const walk = { id: Crypto.randomUUID(), ...record };
       await repo.current!.setSetting(walkKey(day, walk.id), record);
       setWalkLog((log) => ({ ...log, [day]: [...(log[day] ?? []), walk] }));
+      await finished('walk');
     };
     const endWalk = async () => {
       await repo.current!.setSetting('walk.active', null);
@@ -1118,6 +1154,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const next = [...alarms.filter((a) => a.id !== alarm.id), alarm].sort((a, b) => a.time.localeCompare(b.time));
         setAlarms(next);
         await repo.current!.setSetting('alarms', next);
+        await finished('alarm');
         if (alarm.on && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
       details, places, modules, officeLog, saveOfficeDay,
@@ -1183,6 +1220,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           createdAt: now, completedAt: null, updatedAt: now,
           ...(repeat && first ? { repeat: ruleFor(repeat, first), seriesId: Crypto.randomUUID() } : {}),
         });
+        await finished('task-add');
         if (startTime && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
       setRepeat: (id, choice) => apply(id, (t, now) => setRepeat(t, choice, { today, now, newSeriesId: Crypto.randomUUID() })),
@@ -1190,6 +1228,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       async saveDue(draft, id) {
         if (!draft.title.trim()) return;
         await keepDue(newDue(id ?? Crypto.randomUUID(), draft, duesRef.current.find((d) => d.id === id)));
+        await finished('due');
         if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
       finishDue: (id) => settleDue(id, new Date()),
@@ -1219,7 +1258,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // So it can ask "still working?" if the timer is forgotten.
         if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
-      stopWork: () => endRun(runRef.current ? find(runRef.current.taskId) : undefined),
+      async stopWork() {
+        const kept = await endRun(runRef.current ? find(runRef.current.taskId) : undefined);
+        if (kept) await finished('work');
+        return kept;
+      },
       async discardWork() { await endRun(runRef.current ? find(runRef.current.taskId) : undefined, false); },
       async addWorkTime(taskId, minutes) {
         const t = find(taskId);
@@ -1228,6 +1271,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const made = entriesFor({ taskId, startedAt: new Date(now.getTime() - Math.min(minutes, 16 * 60) * 60_000).toISOString() }, t, now, () => Crypto.randomUUID());
         await keepEntries(made);
         await persist({ ...t, workedSec: t.workedSec + made.reduce((n, e) => n + e.seconds, 0), updatedAt: now.toISOString() });
+        await finished('work');
       },
       async removeWorkEntry(id) {
         const entry = workEntries.find((e) => e.id === id);
@@ -1252,7 +1296,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       setTaskProject: (taskId, projectId) => apply(taskId, (t, now) => ({ ...t, projectId, updatedAt: now.toISOString() })),
       setSmallestVersion: (taskId, text) => apply(taskId, (t, now) => ({ ...t, minimumVersion: text.trim() || null, updatedAt: now.toISOString() })),
-      toggleDone: (id) => apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now))),
+      async toggleDone(id) {
+        const wasDone = find(id)?.status === 'done';
+        await apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now)));
+        if (!wasDone && find(id)) await finished('task');
+      },
       startTask: (id) => apply(id, (t, now) => ({ ...t, status: 'progress', updatedAt: now.toISOString() })),
       async scheduleTask(id, startTime, durationMin) {
         await apply(id, (t, now) => schedule(t, startTime, durationMin, today, now));
@@ -1271,6 +1319,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.addSkip(out.record);
         setSkips((s) => [...s, out.record]);
         await persist(out.task);
+        await finished('skip');
       },
       showAnother() {
         if (whatNow) setSkipped((s) => [...s, whatNow.id]);
@@ -1294,6 +1343,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return [...kept, ...plan.save.filter((t) => !ts.some((x) => x.id === t.id))];
         });
         setDayRecord(plan.record);
+        await finished('daily');
       },
       async startFocus(title, taskId, minutes) {
         const run = startRun(title, taskId, minutes, new Date());
@@ -1331,6 +1381,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // The time counts towards the task too, so the Today timeline can show real lengths.
         const t = session.taskId ? find(session.taskId) : undefined;
         if (t) await persist({ ...t, workedSec: t.workedSec + session.minutes * 60, updatedAt: now.toISOString() });
+        await finished('focus');
         return session.minutes;
       },
       async parkThought(text) {
@@ -1404,6 +1455,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const rec = finishWeekly(summary, change, goals, new Date());
         await repo.current!.setSetting('weekly.latest', rec);
         setWeekly(rec);
+        await finished('weekly');
       },
       async startFresh() {
         const now = new Date();
@@ -1412,6 +1464,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const byId = new Map(plan.save.map((t) => [t.id, t]));
         setTasks((ts) => ts.map((t) => byId.get(t.id) ?? t));
         setFreshStartDays(null);
+        await finished('fresh');
         return plan.parked;
       },
       dismissFreshStart() {
@@ -1433,6 +1486,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await this.setTravel(plan.travel);
         await this.setNotifSettings(plan.notif);
       },
+      feedback,
+      asking,
+      async answerAsk(text) {
+        if (!asking) return;
+        setAsking(null);
+        const next = addNote(feedbackRef.current, asking, text, today, new Date());
+        if (next !== feedbackRef.current) await keepFeedback(next);
+      },
+      async setAskQuestions(on) {
+        if (!on) setAsking(null);
+        await keepFeedback({ ...feedbackRef.current, ask: on });
+      },
+      countOpen: (part) => keepFeedback(countUse(feedbackRef.current, `open:${part}`, today)),
+      remindFeedback: (days) => keepFeedback(remindIn(feedbackRef.current, today, days)),
       account,
       accountConfigured: authService.configured,
       async signUp(email, password) {
@@ -1535,6 +1602,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const e = newExpense({ ...input, title }, new Date(), Crypto.randomUUID());
         await repo.current!.saveExpense(e);
         setExpenses((xs) => [...xs, e]);
+        await finished('expense');
       },
       async removeExpense(id) {
         await repo.current!.deleteExpense(id, new Date());
@@ -1545,6 +1613,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const p = startPause(input, new Date(), Crypto.randomUUID());
         await repo.current!.savePause(p);
         setPauses((ps) => [...ps, p]);
+        await finished('pause');
         if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
       async setPauseTag(id, tag) {
@@ -1579,7 +1648,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, walkMeasure, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow, auto]);
+  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, walkMeasure, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow, auto, feedback, asking]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

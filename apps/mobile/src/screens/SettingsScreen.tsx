@@ -8,7 +8,7 @@ import { color, font, radius, space } from '../theme';
 
 const PARTS = [['water', 'Water'], ['walking', 'Walking'], ['travel', 'Travel'], ['sleep', 'Sleep'], ['office', 'Office'], ['focus', 'Focus'], ['work', 'Work timer'], ['due', 'Bills & dates'], ['money', 'Money']] as const;
 
-export function SettingsScreen({ onBack, onDetails, onNotifications, onReset, onWeekly, onFresh, onExport, onAccount }: { onBack: () => void; onDetails: () => void; onNotifications: () => void; onReset: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
+export function SettingsScreen({ onBack, onDetails, onNotifications, onReset, onWeekly, onFresh, onExport, onAccount, onFeedback }: { onBack: () => void; onDetails: () => void; onNotifications: () => void; onReset: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void; onFeedback: () => void }) {
   const store = useStore();
   const acct = accountSummary(store.account, store.accountConfigured, syncLine(store.syncStatus, new Date()));
   const [lockNote, setLockNote] = useState<string | null>(null);
@@ -32,6 +32,15 @@ export function SettingsScreen({ onBack, onDetails, onNotifications, onReset, on
           <View style={{ flex: 1 }}>
             <Text style={s.body} numberOfLines={1}>{acct.title}</Text>
             <Text style={s.small}>{acct.detail}</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
+      </Card>
+      <Card>
+        <Pressable onPress={onFeedback} accessibilityRole="button" accessibilityLabel="Send feedback" style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Send feedback</Text>
+            <Text style={s.small}>Say what to fix, or what you like</Text>
           </View>
           <Icon name="chevron-right" size={20} tint={color.text2} />
         </Pressable>
