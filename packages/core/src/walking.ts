@@ -4,14 +4,21 @@
  * Each walk is stored as its own record, so two phones adding walks never overwrite each other.
  */
 
+import { activeSeries, repeatsOn } from './repeat';
+import type { Task } from './types';
+
 export interface WalkSettings {
   /** Steps a day. Null until the person sets one. */
   goal: number | null;
   /** The person's own stride, if they measured it. */
   strideCm: number | null;
+  /** The series of the habit that is ticked off when the goal is reached. */
+  habit: string | null;
+  /** The day that habit was chosen: earlier days are left as they were. */
+  habitFrom: string | null;
 }
 
-export const DEFAULT_WALK_SETTINGS: WalkSettings = { goal: null, strideCm: null };
+export const DEFAULT_WALK_SETTINGS: WalkSettings = { goal: null, strideCm: null, habit: null, habitFrom: null };
 
 export const mergeWalkSettings = (saved: Partial<WalkSettings> | null | undefined): WalkSettings => ({ ...DEFAULT_WALK_SETTINGS, ...(saved ?? {}) });
 
@@ -80,4 +87,35 @@ export function suggestedGoal(pastDays: number[]): number | null {
   const walked = pastDays.filter((n) => n > 0);
   if (walked.length < 3) return null;
   return Math.round((walked.reduce((a, b) => a + b, 0) / walked.length + 500) / 100) * 100;
+}
+
+export interface StepTick {
+  /** Remembered once dealt with, so a habit unticked by hand stays unticked. */
+  key: string;
+  day: string;
+  /** The record to tick, or null when it is already done. */
+  open: Task | null;
+}
+
+/**
+ * What the walking habit needs for days whose steps reached the goal. A day the app was not
+ * opened has no record yet, so one is made, with the id every device would give it.
+ */
+export function stepTicks(tasks: Task[], seriesId: string, days: Array<{ day: string; steps: number }>, goal: number, handled: string[]): StepTick[] {
+  const latest = activeSeries(tasks).find((t) => t.seriesId === seriesId);
+  if (!latest || (latest.parked && latest.status !== 'done')) return [];
+  const members = tasks.filter((t) => t.seriesId === seriesId && t.dueDate !== null);
+  const start = members.map((t) => t.dueDate!).sort()[0];
+  const out: StepTick[] = [];
+  for (const { day, steps } of days) {
+    const key = `${seriesId}:${day}`;
+    if (!start || day < start || steps < goal || handled.includes(key)) continue;
+    const record = members.find((t) => t.dueDate === day);
+    if (record) out.push({ key, day, open: record.status === 'done' ? null : record });
+    else if (repeatsOn(latest.repeat!, day)) {
+      const stamp = `${day}T00:00:00.000Z`;
+      out.push({ key, day, open: { ...latest, id: key, dueDate: day, status: 'pending', parked: false, missed: false, doneMinimum: false, workedSec: 0, completedAt: null, createdAt: stamp, updatedAt: stamp } });
+    }
+  }
+  return out;
 }

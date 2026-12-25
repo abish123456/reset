@@ -39,6 +39,27 @@ export function WalkScreen({ onBack }: { onBack: () => void }) {
         {note ? <Text style={s.small}>{note}</Text> : null}
       </Card>
 
+      <Card style={{ gap: space.sm }}>
+        <Overline>Walking habit</Overline>
+        {store.stepHabit ? (
+          <>
+            <Text style={s.body}>“{store.stepHabit.title}” is ticked off by itself when you reach {count(goal)} steps.</Text>
+            <Button kind="soft" label="Stop ticking it" onPress={() => void store.setStepHabit(null)} />
+          </>
+        ) : (
+          <>
+            <Text style={s.small}>Have a habit ticked off for you when you reach {count(goal)} steps, counted or from walks you time.</Text>
+            <Button kind="soft" icon="plus" label="Add a daily walking habit" onPress={() => void store.addStepHabit()} />
+            {store.stepHabits.length ? (
+              <>
+                <Text style={s.small}>Or use one you already have:</Text>
+                <Pills label="Habit" value={null} options={store.stepHabits.map((h) => ({ value: h.seriesId, label: h.title }))} onChange={(id: string) => void store.setStepHabit(id)} />
+              </>
+            ) : null}
+          </>
+        )}
+      </Card>
+
       {store.stepAccess === 'off' ? (
         <Card>
           <Overline>Count steps automatically</Overline>

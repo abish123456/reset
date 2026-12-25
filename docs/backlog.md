@@ -74,7 +74,8 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] S  Before any Play Store release: Google only allows the USE_EXACT_ALARM permission for alarm and calendar apps, so remove it or be ready to justify it
 - [ ] S  Before any Play Store release: Google asks for a declaration and a privacy policy for reading steps from Health Connect
 - [ ] S  Before any Play Store release: background location and the location foreground service need Google's review
-- [ ] S  A step habit that ticks itself, and distance by location for timed walks
+- [x] S  A step habit that ticks itself (chosen on the Walking screen; ticks past days of the last week too). Browser-tested with timed walks, NOT tried with a phone's step count
+- [ ] S  Distance by location for timed walks
 - [ ] S  Crash and feedback channel
 - [ ] S  Weekly "open the app" reminder so the free Supabase project does not pause
 

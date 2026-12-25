@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isSyncedSetting } from './sync';
-import { daySteps, distanceLabel, distanceM, mergeWalkSettings, stepGoal, stepsKey, stride, suggestedGoal, walkKey, walkSteps, walkedMin, walksOn, type Walk } from './walking';
+import { daySteps, distanceLabel, distanceM, mergeWalkSettings, stepGoal, stepsKey, stride, suggestedGoal, walkKey, walkSteps, walkedMin, walksOn, stepTicks, type Walk } from './walking';
+import type { Task } from './types';
 
 const DAY = '2026-12-22';
 const walk = (minutes: number, steps: number | null = null): Walk => ({ id: 'a', at: `${DAY}T07:00:00.000Z`, minutes, steps });
@@ -50,5 +51,30 @@ describe('walking', () => {
   it('syncs walks, step counts and the goal, but not a walk still going on', () => {
     for (const key of [walkKey(DAY, 'a-1'), stepsKey(DAY), 'walk.settings']) expect(isSyncedSetting(key)).toBe(true);
     expect(isSyncedSetting('walk.active')).toBe(false);
+  });
+});
+
+describe('the walking habit', () => {
+  const habit = (dueDate: string, o: Partial<Task> = {}): Task => ({
+    id: `h:${dueDate}`, title: 'Walk', projectId: null, status: 'pending', big: false, essential: false, estimateMin: null, minimumVersion: null,
+    dueDate, startTime: null, workedSec: 0, missed: false, doneMinimum: false, parked: false, repeat: 'daily', seriesId: 'h',
+    createdAt: `${dueDate}T00:00:00.000Z`, completedAt: null, updatedAt: `${dueDate}T00:00:00.000Z`, ...o,
+  });
+  const days = [{ day: '2026-12-22', steps: 6500 }, { day: '2026-12-21', steps: 7000 }, { day: '2026-12-20', steps: 100 }, { day: '2026-12-19', steps: 9000 }];
+
+  it('ticks each day the goal was reached, making any record that is missing', () => {
+    const out = stepTicks([habit('2026-12-20'), habit('2026-12-22')], 'h', days, 6000, []);
+    expect(out.map((t) => [t.day, t.open?.id])).toEqual([['2026-12-22', 'h:2026-12-22'], ['2026-12-21', 'h:2026-12-21']]);
+  });
+
+  it('leaves alone a day already dealt with, and only notes one ticked by hand', () => {
+    const done = habit('2026-12-22', { status: 'done' });
+    expect(stepTicks([done], 'h', days, 6000, [])).toEqual([{ key: 'h:2026-12-22', day: '2026-12-22', open: null }]);
+    expect(stepTicks([habit('2026-12-22')], 'h', days, 6000, ['h:2026-12-22'])).toEqual([]);
+  });
+
+  it('does nothing for a habit that is paused or no longer repeats', () => {
+    expect(stepTicks([habit('2026-12-22', { parked: true })], 'h', days, 6000, [])).toEqual([]);
+    expect(stepTicks([habit('2026-12-22', { repeat: null })], 'h', days, 6000, [])).toEqual([]);
   });
 });

@@ -46,7 +46,7 @@ export function setRepeat(t: Task, choice: RepeatChoice | null, ctx: { today: st
 }
 
 /** The newest record of every series that is still repeating. */
-function activeSeries(tasks: Task[]): Task[] {
+export function activeSeries(tasks: Task[]): Task[] {
   const latest = new Map<Id, Task>();
   const stopped = new Set<Id>();
   for (const t of tasks) {

@@ -107,6 +107,7 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[s.rowText, t.status === 'done' && s.done]}>{t.title}</Text>
                 {meta(t, store.today, projectOf(t)) ? <Text style={s.small}>{meta(t, store.today, projectOf(t))}</Text> : null}
+                {t.repeat && t.seriesId === store.stepHabit?.seriesId ? <Text style={s.small}>Ticks itself from your steps</Text> : null}
                 {store.workRun?.taskId === t.id ? <Chip tone="ok" label="Timer running" /> : null}
                 {t.repeat ? <Text style={s.small}>{habitLine(t)}</Text> : null}
                 {t.doneMinimum ? <Chip tone="ok" label="Smallest version counted" /> : null}

@@ -32,7 +32,7 @@ export interface SyncUser {
   email: string;
 }
 
-const SHARED_SETTINGS = new Set(['money.settings', 'weekly.latest', 'profile.onboarding', 'notif.leave', 'water.settings', 'sleep.settings', 'alarms', 'profile.details', 'places', 'home.modules', 'walk.settings', 'travel.settings', 'work.projects']);
+const SHARED_SETTINGS = new Set(['money.settings', 'weekly.latest', 'profile.onboarding', 'notif.leave', 'water.settings', 'sleep.settings', 'alarms', 'profile.details', 'places', 'home.modules', 'walk.settings', 'walk.ticked', 'travel.settings', 'work.projects']);
 const DAILY_SETTING = /^(reset|water|badDay|sleep|office|steps):\d{4}-\d{2}-\d{2}$/;
 /** One record per drink, so two phones never overwrite each other. */
 const DRINK_SETTING = /^(?:drink|walk|trip|work):\d{4}-\d{2}-\d{2}:[\w-]+$/;

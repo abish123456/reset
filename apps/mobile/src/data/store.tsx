@@ -1,7 +1,7 @@
 import {
   type AccountState, type SignInResult, type SignUpResult,
   allEntries, entriesFor, workKey, type Project, type TimeEntry, type WorkRun,
-  billExpenseId, allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
+  activeSeries, stepGoal, stepTicks, billExpenseId, allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
   createSyncer, type AuthUser, type Syncer, type SyncStatus,
   focusGoals, needsOnboarding, planSetup, skippedProfile, type SetupAnswers, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
@@ -76,6 +76,13 @@ interface Store {
   steps: { steps: number; from: 'phone' | 'walks' };
   stepWeek: Array<{ day: string; steps: number }>;
   walkSettings: WalkSettings;
+  /** Habits that can be ticked off from steps, and the one that is. */
+  stepHabits: Array<{ seriesId: string; title: string }>;
+  stepHabit: { seriesId: string; title: string } | null;
+  /** Null stops it. The habit itself stays. */
+  setStepHabit(seriesId: string | null): Promise<void>;
+  /** A new daily habit, ticked off from steps. */
+  addStepHabit(): Promise<void>;
   /** When the walk going on now started, or null. */
   walkStartedAt: string | null;
   /** "unavailable": this device cannot count steps. "off": it can, once allowed. */
@@ -326,6 +333,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [stepCounts, setStepCounts] = useState<Record<string, number>>({});
   const stepRef = useRef<Record<string, number>>({});
   const [walkState, setWalkState] = useState<WalkSettings>(() => mergeWalkSettings(null));
+  /** Days the walking habit has already been dealt with. */
+  const tickedRef = useRef<string[]>([]);
   const [walkStartedAt, setWalkStartedAt] = useState<string | null>(null);
   const [waterSettings, setWaterState] = useState<WaterSettings>(() => mergeWaterSettings(null));
   const [sleepSettings, setSleepState] = useState<SleepSettings>(() => mergeSleepSettings(null));
@@ -430,6 +439,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       stepRef.current = counted;
       setStepCounts(counted);
       setWalkState(mergeWalkSettings(all['walk.settings'] as Partial<WalkSettings> | undefined));
+      tickedRef.current = (all['walk.ticked'] as string[] | undefined) ?? [];
       tripsRef.current = allTrips(all);
       setTrips(tripsRef.current);
       setTravelState(mergeTravelSettings(all['travel.settings'] as Partial<TravelSettings> | undefined));
@@ -609,6 +619,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const task = tasks.find((t) => t.id === workRun.taskId);
     if (!task || task.status === 'done' || task.parked || !modules.work) void endRun(task);
   }, [ready, workRun, tasks, modules.work, endRun]);
+
+  // Tick the walking habit for any day whose steps reached the goal.
+  useEffect(() => {
+    if (!ready || !modules.walking || !walkState.habit) return;
+    const from = walkState.habitFrom ?? today;
+    const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i))
+      .filter((day) => day >= from)
+      .map((day) => ({ day, steps: daySteps(stepCounts[day], walkLog[day] ?? []).steps }));
+    const ticks = stepTicks(tasks, walkState.habit, days, stepGoal(walkState), tickedRef.current);
+    if (!ticks.length) return;
+    // Noted before anything is awaited, so a day is never dealt with twice.
+    tickedRef.current = [...tickedRef.current, ...ticks.map((t) => t.key)].slice(-60);
+    void (async () => {
+      for (const t of ticks) if (t.open) await persist(complete(t.open, t.day === today ? new Date() : new Date(`${t.day}T23:00:00`)));
+      await repo.current!.setSetting('walk.ticked', tickedRef.current);
+    })();
+  }, [ready, tasks, stepCounts, walkLog, walkState, today, modules.walking, persist]);
 
   // Keep reminders, the inbox and "missed" up to date: on every relevant change, once a minute, and when the app comes back.
   useEffect(() => {
@@ -878,6 +905,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     };
     const todayWalks = walkLog[today] ?? [];
+    const stepHabits = activeSeries(tasks).map((t) => ({ seriesId: t.seriesId!, title: t.title }));
     const keepWalk = async (start: Date, minutes: number, steps: number | null) => {
       const day = localDay(start);
       const walk = { id: Crypto.randomUUID(), at: start.toISOString(), minutes, steps };
@@ -942,6 +970,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       steps: daySteps(stepCounts[today], todayWalks),
       stepWeek: Array.from({ length: 7 }, (_, i) => addDays(today, i - 6)).map((day) => ({ day, steps: daySteps(stepCounts[day], walkLog[day] ?? []).steps })),
       walkSettings: walkState,
+      stepHabits,
+      stepHabit: stepHabits.find((h) => h.seriesId === walkState.habit) ?? null,
+      async setStepHabit(seriesId) {
+        const next = { ...walkState, habit: seriesId, habitFrom: seriesId ? today : null };
+        setWalkState(next);
+        await repo.current!.setSetting('walk.settings', next);
+      },
+      async addStepHabit() {
+        const now = new Date().toISOString();
+        const seriesId = Crypto.randomUUID();
+        await persist({
+          id: Crypto.randomUUID(), title: 'Daily walk', projectId: null, status: 'pending', big: false, essential: false, estimateMin: null,
+          minimumVersion: null, dueDate: today, workedSec: 0, missed: false, doneMinimum: false, startTime: null, parked: false,
+          createdAt: now, completedAt: null, updatedAt: now, repeat: ruleFor('daily', today), seriesId,
+        });
+        const next = { ...walkState, habit: seriesId, habitFrom: today };
+        setWalkState(next);
+        await repo.current!.setSetting('walk.settings', next);
+      },
       walkStartedAt,
       stepAccess: !canCountSteps() ? 'unavailable' : hasStepAccess() ? 'on' : 'off',
       async setWalkSettings(patch) {
