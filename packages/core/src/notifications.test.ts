@@ -199,3 +199,13 @@ describe('pauseReminders', () => {
     expect(r.inbox[0]).toMatchObject({ id: 'pause:p1', go: 'money', unread: true });
   });
 });
+
+describe('not opened for a while', () => {
+  const now = new Date(2026, 11, 22, 8, 0);
+  const ctx = { now, badDay: false, leaveDays: [] as string[], focusUntil: null, dayClosed: false };
+  const comeback = (water: boolean) => planNotifications([], { ...ctx, settings: { ...DEFAULT_NOTIFICATION_SETTINGS, water } }).filter((p) => p.key.startsWith('comeback:'));
+  it('asks to be opened once, just after water reminders run out', () => {
+    expect(comeback(true)).toMatchObject([{ key: `comeback:2026-12-25`, at: new Date(2026, 11, 25, 10, 0).toISOString() }]);
+  });
+  it('says nothing when there is nothing that runs out', () => expect(comeback(false)).toEqual([]));
+});

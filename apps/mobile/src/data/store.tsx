@@ -15,12 +15,14 @@ import {
   scheduleAlarm, type Alarm,
   EMPTY_DAY, clockLabel, dayType, officeKey, restDays, type OfficeDay,
   mergeProfileDetails, mergeHomeModules, sortPlaces, type ProfileDetails, type Place, type HomeModules,
-  type CloseDayInput, type DayRecord, type Expense, type ExpenseCategory, type MoneySettings, type PauseTag, type PayMethod, type PurchasePause, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists,
+  type CloseDayInput, type DayRecord, type Expense, type ExpenseCategory, type MoneySettings, type PauseTag, type PayMethod, type PurchasePause, type FocusRun, type FocusSession, type InboxItem, type NotificationSettings, type ParkedThought, type PlannedNotification, type Repo, type Scorecard, type SkipChoice, type SkipReason, type SkipRecord, type Task, type TaskLists, travelStops, type TripSuggestion,
 } from '@reset/core';
 import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { authService } from './authService';
+import { startMeasuring, stopMeasuring } from './geo';
+import { useAutoTravel, type AutoTravel } from './useAutoTravel';
 import { openRepo } from './db';
 import * as notify from './notify';
 import { fetchWeather } from './weather';
@@ -58,6 +60,11 @@ interface Store {
   weather: Weather | null;
   setTravel(patch: Partial<TravelSettings>): Promise<void>;
   startTrip(from: string, to: string, mode: TravelMode): Promise<void>;
+  /** Trips and arrivals the phone noticed, and the places it watches. */
+  auto: AutoTravel;
+  saveNoticedTrip(trip: TripSuggestion, mode: TravelMode): Promise<void>;
+  /** Mark In at the time the phone noticed you reach the office. */
+  markNoticedArrival(): Promise<void>;
   /** Keeps the trip. Null if it was too short or too long to be real. */
   arrive(): Promise<Trip | null>;
   cancelTrip(): Promise<void>;
@@ -656,6 +663,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, tick]);
 
+  const auto = useAutoTravel({ repo, ready, tick, today, stops: travelStops(places), trips });
+
   const store = useMemo<Store>(() => {
     const candidates = tasks.filter((t) => !skipped.includes(t.id));
     const whatNow = pickWhatNow(candidates, { badDay, today }) ?? (skipped.length ? pickWhatNow(tasks, { badDay, today }) : null);
@@ -698,6 +707,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const startTripAt = async (from: string, to: string, mode: TravelMode, at: Date) => {
       if (tripRef.current || from === to) return;
       await keepActive({ from, to, mode, leftAt: at.toISOString() });
+      if (auto.measureRef.current) await startMeasuring();
+    };
+    const keepTrip = async (trip: Trip) => {
+      const { id, ...record } = trip;
+      await repo.current!.setSetting(tripKey(localDay(new Date(trip.leftAt)), id), record);
+      tripsRef.current = [...tripsRef.current, trip].sort((a, b) => a.leftAt.localeCompare(b.leftAt));
+      setTrips(tripsRef.current);
     };
     const putOfficeDay = async (day: string, record: OfficeDay | null) => {
       const next = { ...officeRef.current };
@@ -796,16 +812,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const now = new Date();
         const minutes = (now.getTime() - Date.parse(going.leftAt)) / 60_000;
         await keepActive(null);
+        const measured = await stopMeasuring();
         if (minutes < 1 || minutes > MAX_TRIP_MIN) return null;
-        const km = travelRef.current.distances[routeKey(going.from, going.to)] ?? null;
+        const km = measured ?? travelRef.current.distances[routeKey(going.from, going.to)] ?? null;
         const done: Trip = { ...going, id: Crypto.randomUUID(), arrivedAt: now.toISOString(), km };
-        const { id, ...record } = done;
-        await repo.current!.setSetting(tripKey(localDay(new Date(going.leftAt)), id), record);
-        tripsRef.current = [...tripsRef.current, done];
-        setTrips(tripsRef.current);
+        await keepTrip(done);
         return done;
       },
-      cancelTrip: () => keepActive(null),
+      async cancelTrip() {
+        await keepActive(null);
+        await stopMeasuring();
+      },
+      auto,
+      async saveNoticedTrip(noticed, mode) {
+        const { from, to, leftAt, arrivedAt } = noticed;
+        await keepTrip({ id: Crypto.randomUUID(), from, to, mode, leftAt, arrivedAt, km: travelRef.current.distances[routeKey(from, to)] ?? null });
+        await auto.dismiss(noticed.key);
+      },
+      async markNoticedArrival() {
+        if (auto.officeArrivedAt === null) return;
+        const type = dayType(today, officeRef.current[today], details.officeDays, leaveDays);
+        const working = type === 'office' || type === 'wfh' || type === 'half-day' ? type : 'office';
+        await saveOfficeDay(today, { type: working, in: clockLabel(new Date(auto.officeArrivedAt).toISOString()) });
+        await auto.dismiss(`in:${today}`);
+      },
       async removeTrip(id) {
         // Kept with nothing in it, so other phones hear of it.
         const all = await repo.current!.listSettings();
@@ -1275,7 +1305,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow]);
+  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow, auto]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

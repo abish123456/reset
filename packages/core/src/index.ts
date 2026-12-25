@@ -29,3 +29,4 @@ export * from './walking';
 export * from './travel';
 export * from './weather';
 export * from './summaries';
+export * from './autoTravel';

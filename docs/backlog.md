@@ -25,7 +25,8 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] S  Notification inbox (bell on Home, unread badge, grouped by day) and notification settings. A test reminder button is on the settings screen
 - [x] M  Repeating tasks (every day, weekdays, weekly): pick in Quick add or type "walk every day", with an optional reminder time. Each day gets its own copy, a missed day does not pile up, the task list shows "done 5 of last 7", and the task menu stops it. Daily Reset and Fresh Start leave them alone. Browser-tested, NOT tried on a phone
 - [x] S  Water reminders: off until switched on; spread out to reach the target, or every 1, 2 or 3 hours, between two times; stops at the target and on leave days, and today in Bad Day Mode. Set on the Water screen. Browser-tested, NOT tried on a phone
-- [ ] S  Reminders stop if the app is not opened for a while: habits and water are scheduled 3 days ahead, alarms and sleep reminders 7
+- [x] S  Reminders after days without opening the app: habits and water are still scheduled 3 days ahead, and a notice on the 4th morning now asks you to open RE:SET. Alarms and sleep reminders run 7 days ahead. NOT tried on a phone
+- [x] L  Travel, automatic (stage 9, Android): off until switched on. Save where each place is while you are there; the phone notices leaving and reaching them, even with the app closed, and offers the trip to save (nothing is recorded by itself). Reaching the office offers your In time. Optional distance measuring from Leaving to Arrived. Positions and routes stay on the phone. Own native module in `apps/mobile/modules/reset-geo`. Browser-tested with pretend location. On an Android 16+ emulator: permissions, saving places and distance measuring (app in background) worked. Noticing leave/arrive NOT proven anywhere: it needs Google's Location Accuracy, which was not switched on there. NOT tried on a phone; noticing can lag a few minutes
 - [x] M  One place for Confirm, Snooze and Skip (tasks, water, sleep, own alarms): buttons on the phone notification and in Alerts, "Coming up". Only Confirm records anything. Snooze 5, 10, 15 or 30 minutes
 - [x] M  Own alarms (once or on chosen weekdays); no choice of sound or vibration
 - [x] M  Water in ml: each drink recorded and removable, cup sizes, target from weight, exercise and a hot day or your own number. The hot day is ticked by hand (no weather yet)
@@ -45,14 +46,14 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Insights with sample sizes ("pattern, not cause")
 - [x] S  App lock (biometrics or device PIN)
 - [x] M  Export my data (JSON and CSV). Needed before trusting free-tier Supabase
-- [x] M  Goal-first onboarding
+- [x] M  First-time setup: pick the parts you use, a few questions about those only, reminders in one place. Parts not picked are hidden
 
 ## M3. Accounts and sync
 - [x] M  Email and password sign-in. Optional account in Settings (sign in, create account, "check your email", sign out). Session kept in secure storage and restored on launch. Signing out never touches local data. Browser-tested with a fake account server (build with `EXPO_PUBLIC_FAKE_AUTH=1`) and then against the real Supabase project (sign-up, reload, sign-out, wrong and right password, duplicate email; the sign-up trigger made the profile row). Confirm email was switched off in Supabase for the beta. NOT yet tried on a phone. Not done: "Forgot password" (needs a reset page in `apps/web` and the redirect URL allowed in Supabase), Google sign-in is the next item. Signing in as a different person on a phone that already has data needs a rule when sync is built
 - [ ] M  Google sign-in
 - [x] L  Sync: works offline and sends changes when it can; the newest change to a record wins. Covers tasks, skip reasons, focus sessions, parked thoughts, expenses, Purchase Pauses, money settings, daily records, water, Bad Day Mode, leave days, weekly record and onboarding goals. App lock, notification settings, inbox and a running timer stay on the device. A different account on a phone with data has to confirm before anything is mixed. Tested: unit tests (memory and SQLite), migration and access rules on a local Postgres, two pretend phones in the browser, then signed in against the real Supabase project with the real build (first upload, second phone, edits, a delete and an offline spell, checked in the database). NOT yet tried on a phone
 - [x] S  Sync status in Settings and on the Account screen (synced, waiting, could not sync, paused), with "Sync now"
-- [ ] S  "I already have an account" on the first onboarding screen. Today a new phone has to get past onboarding before signing in, and any starter tasks made there are added to the account
+- [x] S  "I already have an account" on the first setup screen: signing in brings your data and skips setup. Tested with a fake account server only
 - [x] S  Water from two phones on the same day adds up, because each drink is its own record
 - [ ] M  Account deletion and data export API routes in `apps/web`
 
@@ -71,6 +72,8 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] M  Android build with EAS free tier, share with friends
 - [ ] S  Before any Play Store release: Google only allows the USE_EXACT_ALARM permission for alarm and calendar apps, so remove it or be ready to justify it
 - [ ] S  Before any Play Store release: Google asks for a declaration and a privacy policy for reading steps from Health Connect
+- [ ] S  Before any Play Store release: background location and the location foreground service need Google's review
+- [ ] S  A step habit that ticks itself, and distance by location for timed walks
 - [ ] S  Crash and feedback channel
 - [ ] S  Weekly "open the app" reminder so the free Supabase project does not pause
 

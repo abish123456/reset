@@ -127,10 +127,10 @@ function Shell() {
       </SafeAreaView>
     );
   }
-  if (store.onboardingNeeded) {
+  if (store.onboardingNeeded && !accountOpen) {
     return (
       <SafeAreaView style={s.root} edges={['top', 'bottom']}>
-        <OnboardingScreen />
+        <OnboardingScreen onSignIn={() => setAccountOpen(true)} />
       </SafeAreaView>
     );
   }

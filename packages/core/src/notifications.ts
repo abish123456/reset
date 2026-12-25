@@ -228,6 +228,14 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
     }
   }
 
+  // Water and habits are planned only a few days ahead, so say so before they run out.
+  const runsOut = out.some((o) => o.kind === 'water' || (o.taskId !== null && !!all.find((t) => t.id === o.taskId)?.repeat));
+  if (runsOut) {
+    const day = addDays(today, DAYS_AHEAD);
+    const at = deliveryTime(atTime(day, '10:00'), ctx);
+    out.push({ key: `comeback:${day}`, at: at.toISOString(), kind: 'ritual', taskId: null, title: 'Open RE:SET to keep your reminders coming', body: 'It has not been opened for a few days.' });
+  }
+
   out.push(...alarmAndSleepPlan(ctx));
 
   for (const e of extras) {
@@ -335,7 +343,7 @@ export function flushDue(inbox: InboxItem[], plan: PlannedNotification[], now: D
     // Water keeps one line a day in the inbox, the latest, so it never buries everything else.
     const id = inboxId(p);
     if (p.kind === 'water' && next.some((i) => i.id === id && i.at >= p.at)) continue;
-    const go: NotifTarget = p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'office-in' || p.kind === 'office-out' ? 'office' : p.kind === 'leave' ? 'travel' : p.kind === 'alarm' ? 'none' : 'today';
+    const go: NotifTarget = p.key.startsWith('comeback:') ? 'none' : p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'office-in' || p.kind === 'office-out' ? 'office' : p.kind === 'leave' ? 'travel' : p.kind === 'alarm' ? 'none' : 'today';
     next = [...next.filter((i) => i.id !== id), { id, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go }];
     changed = true;
   }

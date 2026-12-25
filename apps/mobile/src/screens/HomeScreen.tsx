@@ -1,6 +1,7 @@
 import { FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Noticed } from '../components/Noticed';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { useSleepNow } from '../data/useSleepNow';
@@ -108,6 +109,8 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
           </>
         )}
       </View>
+
+      <Noticed />
 
       {store.weather && store.weather.day === store.today ? (
         <Text style={s.small} accessibilityLabel={`Weather in ${store.weather.town}`}>

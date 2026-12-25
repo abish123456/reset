@@ -31,7 +31,13 @@
       "expo-sqlite",
       "expo-notifications",
       ["expo-local-authentication", { "faceIDPermission": "RE:SET uses Face ID to keep your data private." }],
-      "expo-sharing"
+      "expo-sharing",
+      ["expo-location", {
+        "isAndroidBackgroundLocationEnabled": true,
+        "isAndroidForegroundServiceEnabled": true,
+        "locationAlwaysAndWhenInUsePermission": "RE:SET uses your location to notice when you leave or reach your saved places, and to measure a trip.",
+        "locationWhenInUsePermission": "RE:SET uses your location to save where your places are and to measure a trip."
+      }]
     ]
   }
 }

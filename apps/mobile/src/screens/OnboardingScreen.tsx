@@ -11,7 +11,7 @@ const ICON: Record<SetupPart, IconName> = { water: 'droplet', sleep: 'moon', wal
 const modes = TRAVEL_MODES.map(([value, label]) => ({ value, label }));
 
 /** First run. Only the parts you pick are asked about and shown, and every question can be left empty. */
-export function OnboardingScreen() {
+export function OnboardingScreen({ onSignIn }: { onSignIn: () => void }) {
   const store = useStore();
   const [step, setStep] = useState(0);
   const [parts, setParts] = useState<SetupPart[]>([]);
@@ -88,6 +88,7 @@ export function OnboardingScreen() {
             ))}
           </View>
           <Button label={parts.length ? 'Continue' : 'Just the to-do list'} onPress={() => setStep(1)} />
+          {store.accountConfigured && store.account.status !== 'in' ? <Button kind="soft" label="I already have an account" onPress={onSignIn} /> : null}
         </>
       ) : null}
 

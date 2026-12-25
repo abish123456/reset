@@ -5,6 +5,7 @@ import {
 } from '@reset/core';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Noticed } from '../components/Noticed';
 import { BackButton, Button, Card, Icon, NumberField, Overline, Pills, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
@@ -59,6 +60,8 @@ export function TravelScreen({ onBack, onDetails }: { onBack: () => void; onDeta
     <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <BackButton onPress={onBack} />
       <ScreenTitle overline="Day" title="Travel" />
+
+      <Noticed />
 
       <Card>
         {going ? (
@@ -155,6 +158,8 @@ export function TravelScreen({ onBack, onDetails }: { onBack: () => void; onDeta
         <NumberField label="Spare minutes" unit="min" min={0} max={120} value={store.travel.spareMin} onSave={(v) => void store.setTravel({ spareMin: v ?? 0 })} />
       </Card>
 
+      {store.auto.available && !going ? <AutomaticTravel /> : null}
+
       <Card style={{ gap: space.sm }}>
         <Overline>Today</Overline>
         {todays.length ? [...todays].reverse().map((t) => <TripRow key={t.id} trip={t} name={name} onRemove={() => void store.removeTrip(t.id)} />) : <Text style={s.small}>No trips yet today.</Text>}
@@ -175,6 +180,74 @@ export function TravelScreen({ onBack, onDetails }: { onBack: () => void; onDeta
         </Card>
       ) : null}
     </ScrollView>
+  );
+}
+
+/** Switches for noticing trips and measuring them, and where each place is. */
+function AutomaticTravel() {
+  const store = useStore();
+  const { auto } = store;
+  const [message, setMessage] = useState<string | null>(null);
+  const stops = travelStops(store.places);
+  const saved = stops.filter((p) => auto.spots[p.id]).length;
+
+  const toggle = async (on: boolean) => {
+    setMessage(null);
+    if (!on) return auto.turnOff();
+    if (!(await auto.turnOn())) setMessage('Not switched on. Location needs to be set to "Allow all the time" for this app.');
+  };
+  const here = async (id: string, name: string) => {
+    setMessage('Finding where you are…');
+    const result = await auto.setSpotHere(id);
+    setMessage(result === 'saved' ? `${name} saved.`
+      : result === 'no-location' ? 'Could not get your location. Check that location is on and allowed.'
+      : `${name} saved, but the phone is not watching it yet.`);
+  };
+
+  return (
+    <>
+      <Card style={{ gap: space.sm }}>
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Notice my trips</Text>
+            <Text style={s.small}>Your phone notices when you leave or reach a saved place, and asks you to save the trip.</Text>
+          </View>
+          <Switch value={auto.on} onValueChange={(v) => void toggle(v)} trackColor={{ true: color.accent }} accessibilityLabel="Notice my trips" />
+        </View>
+        <Text style={s.small}>Uses location in the background, which takes some battery. Where your places are stays on this phone.</Text>
+        {auto.on ? (
+          <>
+            {stops.map((p) => (
+              <View key={p.id} style={s.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.body}>{p.name}</Text>
+                  <Text style={s.small}>{auto.spots[p.id] ? 'Position saved' : 'No position yet'}</Text>
+                </View>
+                <Pressable onPress={() => void here(p.id, p.name)} accessibilityRole="button" accessibilityLabel={`I am at ${p.name} now`} style={s.here}>
+                  <Text style={s.hereText}>{auto.spots[p.id] ? 'Update' : "I'm here now"}</Text>
+                </Pressable>
+                {auto.spots[p.id] ? (
+                  <Pressable onPress={() => void auto.removeSpot(p.id)} accessibilityRole="button" accessibilityLabel={`Forget where ${p.name} is`} style={s.remove}><Icon name="x" size={18} tint={color.text2} /></Pressable>
+                ) : null}
+              </View>
+            ))}
+            {saved < 2 ? <Text style={s.small}>Save at least two places, each while you are there.</Text> : null}
+          </>
+        ) : null}
+        {auto.blocked ? <Text style={s.body}>Trips cannot be noticed yet. In your phone's location settings, turn on "Location Accuracy".</Text> : null}
+        {message ? <Text style={s.small} accessibilityLiveRegion="polite">{message}</Text> : null}
+      </Card>
+
+      <Card>
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Measure distance</Text>
+            <Text style={s.small}>From Leaving to Arrived, your route is followed to count the kilometres. A notification shows while it does.</Text>
+          </View>
+          <Switch value={auto.measure} onValueChange={(v) => void auto.setMeasure(v)} trackColor={{ true: color.accent }} accessibilityLabel="Measure distance" />
+        </View>
+      </Card>
+    </>
   );
 }
 
@@ -212,5 +285,7 @@ const s = StyleSheet.create({
   value: { fontSize: font.body, color: color.text, fontWeight: '600', minWidth: 64, textAlign: 'right' },
   small: { fontSize: font.small, color: color.text2 },
   warn: { fontSize: font.small, color: '#7A5410', backgroundColor: color.warnSoft, borderRadius: radius.md, padding: space.md },
+  here: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.md, backgroundColor: color.muted },
+  hereText: { fontSize: font.small, fontWeight: '600', color: color.text },
   field: { fontSize: font.body, color: color.text, backgroundColor: color.muted, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
 });
