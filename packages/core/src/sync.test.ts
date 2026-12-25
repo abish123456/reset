@@ -246,6 +246,24 @@ describe('another account on the same phone', () => {
     expect(await a.sync.run(other, createMemorySyncServer())).toMatchObject({ kind: 'other-account' });
   });
 
+  it('lets a new account take the data once the old one is deleted', async () => {
+    const a = await phone();
+    await a.repo.saveTask(task('t1', 'mine'));
+    await a.sync.run(me, createMemorySyncServer());
+    await a.sync.forget(me.id);
+    expect(a.sync.info()).toMatchObject({ owner: null, pending: 0, lastSyncedAt: null });
+    expect(await titles(a.repo)).toEqual(['mine']);
+    expect(await a.sync.run(other, createMemorySyncServer())).toMatchObject({ kind: 'synced', pushed: 1 });
+  });
+
+  it('keeps the data with its owner when a different account is deleted', async () => {
+    const a = await phone();
+    await a.repo.saveTask(task('t1', 'mine'));
+    await a.sync.run(me, createMemorySyncServer());
+    await a.sync.forget(other.id);
+    expect(a.sync.info().owner).toEqual(me);
+  });
+
   it('moves over without asking when the phone has no records', async () => {
     const a = await phone();
     await a.sync.run(me, createMemorySyncServer());

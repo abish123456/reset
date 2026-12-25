@@ -51,12 +51,12 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 
 ## M3. Accounts and sync
 - [x] M  Email and password sign-in. Optional account in Settings (sign in, create account, "check your email", sign out). Session kept in secure storage and restored on launch. Signing out never touches local data. Browser-tested with a fake account server (build with `EXPO_PUBLIC_FAKE_AUTH=1`) and then against the real Supabase project (sign-up, reload, sign-out, wrong and right password, duplicate email; the sign-up trigger made the profile row). Confirm email was switched off in Supabase for the beta. NOT yet tried on a phone. Not done: "Forgot password" (needs a reset page in `apps/web` and the redirect URL allowed in Supabase), Google sign-in is the next item. Signing in as a different person on a phone that already has data needs a rule when sync is built
-- [ ] M  Google sign-in
+- [ ] M  Google sign-in (when added, Delete account needs another way to confirm than a password)
 - [x] L  Sync: works offline and sends changes when it can; the newest change to a record wins. Covers tasks, skip reasons, focus sessions, parked thoughts, expenses, Purchase Pauses, money settings, daily records, water, Bad Day Mode, leave days, weekly record and onboarding goals. App lock, notification settings, inbox and a running timer stay on the device. A different account on a phone with data has to confirm before anything is mixed. Tested: unit tests (memory and SQLite), migration and access rules on a local Postgres, two pretend phones in the browser, then signed in against the real Supabase project with the real build (first upload, second phone, edits, a delete and an offline spell, checked in the database). NOT yet tried on a phone
 - [x] S  Sync status in Settings and on the Account screen (synced, waiting, could not sync, paused), with "Sync now"
 - [x] S  "I already have an account" on the first setup screen: signing in brings your data and skips setup. Tested with a fake account server only
 - [x] S  Water from two phones on the same day adds up, because each drink is its own record
-- [ ] M  Account deletion and data export API routes in `apps/web`
+- [x] M  Delete account from the app, after the password, through a database function (no web server needed). Export is already in the app. Browser-tested with the pretend account; not yet tried with a real one
 
 ## M4. Work module (optional, switchable in Settings)
 - [x] M  Tasks with Start/Pause/Finish timer. Each stretch of work is kept (synced as settings, not the `time_entries` table), can be added by hand or removed, and "Still working?" is asked after 4 hours. Browser-tested, NOT tried on a phone
@@ -77,6 +77,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 
 ## M6. Private beta
 - [ ] M  Android build with EAS free tier, share with friends
+- [ ] S  Before any Play Store release: Google also asks for a web page where someone can ask for their account to be deleted
 - [ ] S  Before any Play Store release: Google only allows the USE_EXACT_ALARM permission for alarm and calendar apps, so remove it or be ready to justify it
 - [ ] S  Before any Play Store release: Google asks for a declaration and a privacy policy for reading steps from Health Connect
 - [ ] S  Before any Play Store release: background location and the location foreground service need Google's review

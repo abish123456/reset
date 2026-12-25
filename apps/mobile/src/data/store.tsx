@@ -283,6 +283,8 @@ interface Store {
   signIn(email: string, password: string): Promise<SignInResult>;
   /** An error message, or null once signed out. */
   signOut(): Promise<string | null>;
+  /** Delete the signed-in account and its server copy. What is on this device stays. */
+  deleteAccount(password: string): Promise<string | null>;
   syncStatus: SyncStatus;
   /** Swap changes with the account now. Does nothing when signed out. */
   syncNow(): Promise<void>;
@@ -1444,6 +1446,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return r;
       },
       signOut: () => authService.signOut(),
+      async deleteAccount(password) {
+        const user = userRef.current;
+        if (!user) return 'Sign in first.';
+        const problem = await authService.deleteAccount(user.email, password);
+        if (problem) return problem;
+        userRef.current = null; // nothing more may sync to it
+        await syncer.current!.forget(user.id);
+        setAccount({ status: 'out' });
+        return null;
+      },
       async skipOnboarding() {
         const p = skippedProfile(new Date());
         await repo.current!.setSetting('profile.onboarding', p);

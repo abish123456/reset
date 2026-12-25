@@ -1,4 +1,4 @@
-import { friendlyAuthError, interpretSignUp, normalizeEmail, type AuthUser, type SignInResult, type SignUpResult } from '@reset/core';
+import { deleteAccountError, friendlyAuthError, interpretSignUp, normalizeEmail, type AuthUser, type SignInResult, type SignUpResult } from '@reset/core';
 import { AppState, Platform } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { createFakeAuth } from './authFake';
@@ -14,6 +14,11 @@ export interface AuthService {
   signIn(email: string, password: string): Promise<SignInResult>;
   /** Returns an error message, or null when signed out. Local data is never touched. */
   signOut(): Promise<string | null>;
+  /**
+   * Remove the account and everything kept with it, after checking the password.
+   * Returns an error message, or null when it is gone. Local data is never touched.
+   */
+  deleteAccount(email: string, password: string): Promise<string | null>;
 }
 
 const toUser = (u: { id: string; email?: string | null } | null | undefined): AuthUser | null => (u ? { id: u.id, email: u.email ?? '' } : null);
@@ -28,6 +33,7 @@ function createSupabaseAuth(): AuthService {
       signUp: async () => ({ kind: 'error', message: 'Sign-in is not set up in this build.' }),
       signIn: async () => ({ kind: 'error', message: 'Sign-in is not set up in this build.' }),
       signOut: async () => null,
+      deleteAccount: async () => 'Sign-in is not set up in this build.',
     };
   }
   return {
@@ -75,6 +81,20 @@ function createSupabaseAuth(): AuthService {
       } catch {
         return 'Could not sign out. Check your connection and try again.';
       }
+    },
+    async deleteAccount(email, password) {
+      try {
+        // Ask for the password again, so someone holding an unlocked phone cannot do this.
+        const { data, error } = await client.auth.signInWithPassword({ email: normalizeEmail(email), password });
+        if (error || !data.session) return deleteAccountError(error);
+        const gone = await client.rpc('delete_my_account').setHeader('Authorization', `Bearer ${data.session.access_token}`);
+        if (gone.error) return deleteAccountError(gone.error);
+      } catch (e) {
+        return deleteAccountError(e as Error);
+      }
+      // The account no longer exists, so this only clears the saved session.
+      await client.auth.signOut({ scope: 'local' }).catch(() => {});
+      return null;
     },
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountSummary, checkCredentials, friendlyAuthError, interpretSignUp, isEmail, MIN_PASSWORD, normalizeEmail } from './index';
+import { accountSummary, checkCredentials, deleteAccountError, friendlyAuthError, interpretSignUp, isEmail, MIN_PASSWORD, normalizeEmail } from './index';
 
 describe('email', () => {
   it('trims and lower-cases', () => expect(normalizeEmail('  Me@Mail.COM ')).toBe('me@mail.com'));
@@ -70,5 +70,14 @@ describe('settings summary', () => {
   it('signed in shows the email and where sync stands', () => {
     const s = accountSummary({ status: 'in', user: { id: 'u', email: 'me@mail.com' } }, true, 'Synced just now');
     expect(s).toEqual({ title: 'me@mail.com', detail: 'Synced just now' });
+  });
+});
+
+describe('deleting an account', () => {
+  it('says what went wrong in words that fit', () => {
+    expect(deleteAccountError({ code: 'invalid_credentials' })).toBe('That password is not right. Nothing was deleted.');
+    expect(deleteAccountError({ message: 'TypeError: Failed to fetch' })).toContain('Could not reach the server');
+    expect(deleteAccountError({ code: 'PGRST202', message: 'Could not find the function' })).toBe('Could not delete the account. Try again.');
+    expect(deleteAccountError(null)).toBe('Could not delete the account. Try again.');
   });
 });

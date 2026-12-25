@@ -1,4 +1,4 @@
-import { friendlyAuthError, interpretSignUp, normalizeEmail, type AuthUser } from '@reset/core';
+import { deleteAccountError, friendlyAuthError, interpretSignUp, normalizeEmail, type AuthUser } from '@reset/core';
 import type { AuthService } from './authService';
 
 /**
@@ -11,7 +11,7 @@ import type { AuthService } from './authService';
  * Accounts and the session live in localStorage so a reload behaves like a real launch.
  */
 const KEY = 'reset.fakeAuth';
-interface Store { accounts: Record<string, { id: string; password: string; confirmed: boolean }>; session: AuthUser | null }
+interface Store { accounts: Record<string, { id: string; password: string; confirmed: boolean }>; session: AuthUser | null; made?: number }
 
 export function createFakeAuth(): AuthService {
   const read = (): Store => {
@@ -37,7 +37,8 @@ export function createFakeAuth(): AuthService {
       const s = read();
       const needsConfirm = email.includes('confirm') || email.includes('taken');
       if (s.accounts[email] && !needsConfirm) return { kind: 'error', message: friendlyAuthError({ code: 'user_already_exists' }, 'signUp') };
-      if (!s.accounts[email]) s.accounts[email] = { id: `fake-${Object.keys(s.accounts).length + 1}`, password, confirmed: !needsConfirm };
+      // Ids are never reused, so a new account cannot pick up a deleted one's data.
+      if (!s.accounts[email]) s.accounts[email] = { id: `fake-${(s.made = (s.made ?? Object.keys(s.accounts).length) + 1)}`, password, confirmed: !needsConfirm };
       const user = { id: s.accounts[email]!.id, email };
       if (!needsConfirm) s.session = user;
       write(s);
@@ -63,6 +64,20 @@ export function createFakeAuth(): AuthService {
       const s = read();
       s.session = null;
       write(s);
+      emit(null);
+      return null;
+    },
+    async deleteAccount(emailIn, password) {
+      const email = normalizeEmail(emailIn);
+      await wait();
+      if (offline(email) || globalThis.localStorage?.getItem('reset.fakeOffline') === '1') return deleteAccountError({ message: 'Failed to fetch' });
+      const s = read();
+      const a = s.accounts[email];
+      if (!a || a.password !== password) return deleteAccountError({ code: 'invalid_credentials' });
+      delete s.accounts[email];
+      s.session = null;
+      write(s);
+      globalThis.localStorage?.removeItem(`reset.fakeSync.${a.id}`);
       emit(null);
       return null;
     },

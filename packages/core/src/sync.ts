@@ -80,6 +80,11 @@ export interface Syncer {
   run(user: SyncUser, transport: SyncTransport): Promise<SyncOutcome>;
   /** After the person agreed: add what is on this phone to this account. */
   adopt(user: SyncUser): Promise<void>;
+  /**
+   * That account is gone. If the data here was linked to it, it belongs to no account again;
+   * data linked to someone else stays theirs. Nothing on the device is removed.
+   */
+  forget(userId: string): Promise<void>;
   /** `received` counts records written from the server since the app started, so screens know to re-read. */
   info(): { owner: SyncUser | null; pending: number; lastSyncedAt: string | null; received: number };
   /** Called after a local change that will need sending. */
@@ -278,6 +283,11 @@ export async function createSyncer(inner: Repo, now: () => Date = () => new Date
     local: inner,
     run: (user, transport) => exclusive(() => once(user, transport)),
     adopt: (user) => exclusive(() => adopt(user)),
+    forget: (userId) => exclusive(async () => {
+      if (state.owner?.id !== userId) return;
+      state = emptyState();
+      await save();
+    }),
     info: () => ({ owner: state.owner, pending: Object.keys(state.pending).length, lastSyncedAt: state.lastSyncedAt, received }),
     onLocalChange(cb) {
       listeners.add(cb);

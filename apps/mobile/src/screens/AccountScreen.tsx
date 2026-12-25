@@ -17,7 +17,27 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [checkEmail, setCheckEmail] = useState<string | null>(null);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState(false);
   const pwRef = useRef<ElementRef<typeof TextInput>>(null);
+
+  const closeDelete = () => { setDeleting(false); setConfirmPassword(''); setDeleteError(null); };
+  const remove = async () => {
+    if (busy) return;
+    if (!confirmPassword) { setDeleteError('Enter your password to delete the account.'); return; }
+    setBusy(true);
+    setDeleteError(null);
+    const problem = await store.deleteAccount(confirmPassword);
+    setBusy(false);
+    if (problem) { setDeleteError(problem); return; }
+    closeDelete();
+    setDeleted(true);
+    setMode('signIn');
+    setEmail('');
+    setPassword('');
+  };
 
   const header = (
     <View style={s.top}>
@@ -66,10 +86,30 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
         )}
         <Button
           label={busy ? 'Signing out…' : 'Sign out'} kind="soft" disabled={busy}
-          onPress={async () => { setBusy(true); setSignOutError(null); const err = await store.signOut(); setBusy(false); if (err) setSignOutError(err); }}
+          onPress={async () => { setBusy(true); closeDelete(); setSignOutError(null); const err = await store.signOut(); setBusy(false); if (err) setSignOutError(err); }}
         />
         {signOutError ? <Text accessibilityLiveRegion="polite" style={s.error}>{signOutError}</Text> : null}
         <Text style={[s.small, { textAlign: 'center' }]}>Signing out keeps everything on this device.</Text>
+        {deleting ? (
+          <Card tone="warn" style={{ gap: space.sm }}>
+            <Text style={s.strong} accessibilityRole="header">Delete your account?</Text>
+            <Text style={s.body}>This removes your account and the copy of your data kept with it. It cannot be undone.</Text>
+            <Text style={s.small}>What is on this device stays here.</Text>
+            <TextInput
+              value={confirmPassword} onChangeText={(v) => { setConfirmPassword(v); setDeleteError(null); }}
+              placeholder="Your password" placeholderTextColor={color.text2} style={s.input}
+              secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="password" textContentType="password"
+              returnKeyType="done" onSubmitEditing={remove} accessibilityLabel="Password to delete the account"
+            />
+            {deleteError ? <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={s.error}>{deleteError}</Text> : null}
+            <Button label={busy ? 'Deleting…' : 'Delete my account'} disabled={busy} onPress={remove} />
+            <Button label="Keep my account" kind="soft" disabled={busy} onPress={closeDelete} />
+          </Card>
+        ) : (
+          <Pressable onPress={() => setDeleting(true)} accessibilityRole="button" accessibilityLabel="Delete account" style={s.link} hitSlop={8}>
+            <Text style={s.linkText}>Delete account</Text>
+          </Pressable>
+        )}
       </ScrollView>
     );
   }
@@ -95,6 +135,7 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
   const submit = async () => {
     if (busy) return;
     setFormError(null);
+    setDeleted(false);
     const problems = checkCredentials(email, password, mode);
     setErrors(problems);
     if (problems.email || problems.password) return;
@@ -118,6 +159,7 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         {header}
+        {deleted ? <Card><Text accessibilityLiveRegion="polite" style={s.body}>Your account is deleted. What was on this device is still here.</Text></Card> : null}
         <Text style={s.sub}>An account is optional. RE:SET works fully without one. Signing in keeps a copy of your data with your account and syncs it between your devices.</Text>
 
         <View style={s.tabs} accessibilityRole="tablist">

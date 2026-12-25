@@ -61,6 +61,15 @@ export function friendlyAuthError(err: RawAuthError | null | undefined, mode: Au
   return mode === 'signUp' ? 'Could not create the account. Try again.' : 'Could not sign in. Try again.';
 }
 
+/** What to say when deleting an account does not work. */
+export function deleteAccountError(err: RawAuthError | null | undefined): string {
+  if (err?.code === 'invalid_credentials' || (err?.message ?? '').toLowerCase().includes('invalid login credentials')) {
+    return 'That password is not right. Nothing was deleted.';
+  }
+  const known = friendlyAuthError(err, 'signIn');
+  return known.startsWith('Could not sign in') ? 'Could not delete the account. Try again.' : known;
+}
+
 /**
  * What a sign-up call means. With "confirm email" switched on in Supabase there is a user but no session:
  * the person has to open the link first. When the address is already taken Supabase answers the same way,

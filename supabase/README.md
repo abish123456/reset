@@ -17,3 +17,6 @@ Row-level security is on for every table: a signed-in user can only read and wri
 
 ## Sync (`0006_sync.sql`)
 The app writes only through the `sync_push` function and reads `sync_items`. Signed-out requests are refused, and signed-in people cannot delete rows (a removed record stays as a marker so other devices learn about it). Deleting a user under Authentication -> Users removes all their synced data.
+
+## Deleting an account (`0007_delete_account.sql`)
+"Delete account" in the app calls the `delete_my_account` function, which removes the signed-in person from `auth.users`; their rows in every table go with them. It needs no server code or secret key. Any new table that belongs to a person must reference `auth.users` with `on delete cascade`, or deleting will fail or leave rows behind.
