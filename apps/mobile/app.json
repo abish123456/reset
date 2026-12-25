@@ -27,6 +27,7 @@
     "scheme": "reset",
     "backgroundColor": "#F7F7F5",
     "plugins": [
+      "./plugins/withReleaseSigning",
       "expo-secure-store",
       "expo-sqlite",
       "expo-notifications",

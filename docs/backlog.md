@@ -76,6 +76,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] S  Windows installer build (`npm run build -w @reset/desktop`). The installer has not been run yet; it is unsigned, so Windows may warn
 
 ## M6. Private beta
+- [x] S  Own signing key: made on 25 Dec 2026, and the phone runs a build signed with it (`docs/signing.md`)
 - [ ] M  Android build with EAS free tier, share with friends
 - [ ] S  Before any Play Store release: Google also asks for a web page where someone can ask for their account to be deleted
 - [ ] S  Before any Play Store release: Google only allows the USE_EXACT_ALARM permission for alarm and calendar apps, so remove it or be ready to justify it
