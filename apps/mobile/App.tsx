@@ -22,6 +22,7 @@ import { SleepScreen } from './src/screens/SleepScreen';
 import { WaterScreen } from './src/screens/WaterScreen';
 import { WalkScreen } from './src/screens/WalkScreen';
 import { TravelScreen } from './src/screens/TravelScreen';
+import { WorkScreen } from './src/screens/WorkScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { MoneyScreen } from './src/screens/MoneyScreen';
 import { PauseScreen } from './src/screens/PauseScreen';
@@ -56,6 +57,7 @@ function Shell() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [officeOpen, setOfficeOpen] = useState(false);
   const [travelOpen, setTravelOpen] = useState(false);
+  const [workOpen, setWorkOpen] = useState(false);
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [freshOpen, setFreshOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -65,7 +67,7 @@ function Shell() {
   const [tasksView, setTasksView] = useState<TaskView>('today');
   const goTab = (k: TabKey) => { setTasksOpen(false); setTab(k); };
   /** Close whatever is on top, to show one of the main places. */
-  const closeAll = () => { setNotifView(null); setHealth(null); setMoneyOpen(false); setResetOpen(false); setWeeklyOpen(false); setExportOpen(false); setAccountOpen(false); setFocusOpen(false); setSettingsOpen(false); setDetailsOpen(false); setOfficeOpen(false); setTravelOpen(false); };
+  const closeAll = () => { setNotifView(null); setHealth(null); setMoneyOpen(false); setResetOpen(false); setWeeklyOpen(false); setExportOpen(false); setAccountOpen(false); setFocusOpen(false); setSettingsOpen(false); setDetailsOpen(false); setOfficeOpen(false); setTravelOpen(false); setWorkOpen(false); };
   const openAlerts = (at: AlertsTab) => { setNotifFrom('inbox'); setAlertsTab(at); setNotifView('inbox'); };
 
   // Taps on a notification or its buttons (Confirm, Snooze, Skip). The latest store is read through a ref.
@@ -91,6 +93,7 @@ function Shell() {
       else if (action !== 'snooze' && action !== 'skip' && place) { closeAll(); setHealth(place); }
       else if (action !== 'snooze' && action !== 'skip' && office) { closeAll(); setOfficeOpen(true); }
       else if (action !== 'snooze' && action !== 'skip' && item.kind === 'leave') { closeAll(); setTravelOpen(true); }
+      else if (item.kind === 'work') { closeAll(); setWorkOpen(true); }
       else if (action === 'open') { closeAll(); openAlerts('inbox'); }
     });
   }, [store.ready]);
@@ -107,6 +110,7 @@ function Shell() {
     else if (item.go === 'water' || item.go === 'sleep') { setNotifView(null); setHealth(item.go); }
     else if (item.go === 'office') { setNotifView(null); setOfficeOpen(true); }
     else if (item.go === 'travel') { setNotifView(null); setTravelOpen(true); }
+    else if (item.go === 'work') { setNotifView(null); setWorkOpen(true); }
   };
   const skipItem = (item: PlannedNotification) => {
     void store.answer(item, 'skip');
@@ -198,6 +202,14 @@ function Shell() {
     );
   }
 
+  if (workOpen) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <WorkScreen onBack={() => setWorkOpen(false)} />
+      </SafeAreaView>
+    );
+  }
+
   if (officeOpen) {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
@@ -244,7 +256,7 @@ function Shell() {
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={{ flex: 1 }}>
         {tab === 'home' && tasksOpen && <TasksScreen initialView={tasksView} onBack={() => setTasksOpen(false)} onWhy={setSkipId} onMenu={setMenuId} />}
-        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onWeekly={() => setWeeklyOpen(true)} onNotifications={() => openAlerts('inbox')} onComingUp={() => openAlerts('coming')} onSettings={() => setSettingsOpen(true)} onHealth={setHealth} onOffice={() => setOfficeOpen(true)} onTravel={() => setTravelOpen(true)} />}
+        {tab === 'home' && !tasksOpen && <HomeScreen onAdd={() => setAdding(true)} onOpenTasks={() => { setTasksView('today'); setTasksOpen(true); }} onWhy={setSkipId} onReset={() => setResetOpen(true)} onFocus={() => setFocusOpen(true)} onMoney={() => setMoneyOpen(true)} onWeekly={() => setWeeklyOpen(true)} onNotifications={() => openAlerts('inbox')} onComingUp={() => openAlerts('coming')} onSettings={() => setSettingsOpen(true)} onHealth={setHealth} onOffice={() => setOfficeOpen(true)} onTravel={() => setTravelOpen(true)} onWork={() => setWorkOpen(true)} />}
         {tab === 'health' && <HealthScreen onOpen={setHealth} onDetails={() => setDetailsOpen(true)} />}
         {tab === 'today' && <TodayScreen onOffice={() => setOfficeOpen(true)} onTravel={() => setTravelOpen(true)} onPlan={setPlanId} onReviewTomorrow={() => { setTasksView('tomorrow'); setTasksOpen(true); setTab('home'); }} />}
         {tab === 'insights' && <InsightsScreen onWeekly={() => setWeeklyOpen(true)} />}

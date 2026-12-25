@@ -23,8 +23,8 @@ export function ExportScreen({ onBack }: { onBack: () => void }) {
     }
   };
 
-  const counts: Record<CsvKind, number> = { tasks: store.tasks.length, expenses: store.expenses.length, focus: store.focusSessions.length, skips: store.skips.length };
-  const total = store.tasks.length + store.expenses.length + store.focusSessions.length + store.skips.length + store.thoughts.length + store.pauses.length;
+  const counts: Record<CsvKind, number> = { tasks: store.tasks.length, expenses: store.expenses.length, focus: store.focusSessions.length, skips: store.skips.length, time: store.workEntries.length };
+  const total = store.tasks.length + store.expenses.length + store.focusSessions.length + store.skips.length + store.workEntries.length + store.thoughts.length + store.pauses.length;
 
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content}>

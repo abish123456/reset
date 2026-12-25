@@ -55,9 +55,11 @@ export interface HomeModules {
   sleep: boolean;
   focus: boolean;
   money: boolean;
+  /** The work timer. Off until chosen. */
+  work: boolean;
 }
 
-export const mergeHomeModules = (saved: Partial<HomeModules> | null | undefined): HomeModules => ({ office: true, water: true, walking: true, travel: true, sleep: true, focus: true, money: true, ...(saved ?? {}) });
+export const mergeHomeModules = (saved: Partial<HomeModules> | null | undefined): HomeModules => ({ office: true, water: true, walking: true, travel: true, sleep: true, focus: true, money: true, work: false, ...(saved ?? {}) });
 
 /** The next reminder or alarm within a day, for Home. */
 export function nextAlert(upcoming: PlannedNotification[], now: Date): PlannedNotification | null {

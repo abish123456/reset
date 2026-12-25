@@ -58,9 +58,9 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [ ] M  Account deletion and data export API routes in `apps/web`
 
 ## M4. Work module (optional, switchable in Settings)
-- [ ] M  Tasks with Start/Pause/Resume/Done clock and `time_entries`
-- [ ] M  Projects linked to goals
-- [ ] M  Time reports (week bars, by project)
+- [x] M  Tasks with Start/Pause/Finish timer. Each stretch of work is kept (synced as settings, not the `time_entries` table), can be added by hand or removed, and "Still working?" is asked after 4 hours. Browser-tested, NOT tried on a phone
+- [x] M  Projects, each with an optional line on what it is for (not linked to the weekly goals)
+- [x] M  Time report on the Work timer screen: week bars, by project and task, earlier weeks, and a CSV export
 - [x] M  Attendance calendar, Leave pauses reminders (built in M1 as Office; streaks do not exist yet)
 
 ## M5. Desktop

@@ -1,6 +1,7 @@
 import { localDay } from './dates';
 import { repeatLabel } from './repeat';
-import type { Expense, FocusSession, ParkedThought, PurchasePause, SkipRecord, Task } from './types';
+import type { Expense, FocusSession, ParkedThought, Project, PurchasePause, SkipRecord, Task } from './types';
+import { allEntries } from './work';
 
 /** Everything the app stores, in one place, as the repo lists it. */
 export interface AllData {
@@ -15,7 +16,7 @@ export interface AllData {
 
 export const BACKUP_VERSION = 1;
 /** Settings that are rebuilt by the app or only describe something running right now, so they are not worth keeping. */
-const NOT_BACKED_UP = new Set(['notif.plan', 'focus.active']);
+const NOT_BACKED_UP = new Set(['notif.plan', 'focus.active', 'work.run']);
 
 export interface Backup {
   app: 'RE:SET';
@@ -67,11 +68,12 @@ export function toCsv(header: string[], rows: Cell[][]): string {
   return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
-export type CsvKind = 'tasks' | 'expenses' | 'focus' | 'skips';
+export type CsvKind = 'tasks' | 'expenses' | 'focus' | 'skips' | 'time';
 export const CSV_KINDS: Array<{ kind: CsvKind; label: string; hint: string }> = [
   { kind: 'tasks', label: 'Tasks', hint: 'Title, due date, status, time worked' },
   { kind: 'expenses', label: 'Expenses', hint: 'Date, amount, category, payment method' },
   { kind: 'focus', label: 'Focus sessions', hint: 'Start, minutes, task' },
+  { kind: 'time', label: 'Work time', hint: 'Date, task, project, minutes' },
   { kind: 'skips', label: 'Skipped and missed', hint: 'When, task, what got in the way' },
 ];
 
@@ -92,6 +94,18 @@ export function buildCsv(kind: CsvKind, data: AllData): string {
         ['date', 'started_at', 'minutes', 'title'],
         data.focus.map((f) => [localDay(new Date(f.startedAt)), f.startedAt, f.minutes, f.title]),
       );
+    case 'time': {
+      const tasks = new Map(data.tasks.map((t) => [t.id, t]));
+      const projects = new Map(((data.settings['work.projects'] as Project[] | undefined) ?? []).map((p) => [p.id, p.name]));
+      return toCsv(
+        ['date', 'started_at', 'minutes', 'task', 'project'],
+        allEntries(data.settings).map((e) => {
+          const task = tasks.get(e.taskId);
+          const project = task ? task.projectId : e.projectId;
+          return [localDay(new Date(e.startedAt)), e.startedAt, Math.round(e.seconds / 60), task?.title ?? e.title, project ? projects.get(project) ?? '' : ''];
+        }),
+      );
+    }
     case 'skips': {
       const title = new Map(data.tasks.map((t) => [t.id, t.title]));
       return toCsv(

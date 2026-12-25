@@ -1,4 +1,4 @@
-import { daysBetween, habitRecord, parseQuickAdd, repeatLabel, type Task, type TaskView } from '@reset/core';
+import { daysBetween, focusLabel, habitRecord, parseQuickAdd, repeatLabel, type Task, type TaskView } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button, Card, Chip, Icon, Overline } from '../components/ui';
@@ -19,8 +19,9 @@ const EMPTY: Record<TaskView, string> = {
   done: 'Nothing finished yet today.',
 };
 
-function meta(t: Task, today: string): string {
+function meta(t: Task, today: string, project?: string): string {
   const parts: string[] = [];
+  if (project) parts.push(project);
   if (t.status !== 'done' && t.dueDate && t.dueDate < today) {
     const n = daysBetween(t.dueDate, today);
     parts.push(`Overdue by ${n} ${n === 1 ? 'day' : 'days'}`);
@@ -28,6 +29,7 @@ function meta(t: Task, today: string): string {
   if (t.missed && t.status !== 'done') parts.push('Missed today');
   if (t.estimateMin) parts.push(`${t.estimateMin} min`);
   if (t.startTime && t.repeat) parts.push(t.startTime);
+  if (project !== undefined && t.workedSec >= 60) parts.push(`${focusLabel(Math.floor(t.workedSec / 60))} worked`);
   return parts.join(' · ');
 }
 
@@ -40,6 +42,8 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
   const narrow = store.badDay && !showAll;
   const lists = narrow ? { ...store.lists, today: store.lists.today.filter((t) => t.essential) } : store.lists;
   const list = lists[view];
+  // Undefined while the work timer is off, so rows look as before.
+  const projectOf = (t: Task) => (store.modules.work ? store.projects.find((p) => p.id === t.projectId)?.name ?? '' : undefined);
 
   const habitLine = (t: Task) => {
     const r = habitRecord(store.tasks, t, store.today, store.leaveDays);
@@ -102,13 +106,19 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
               </Pressable>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[s.rowText, t.status === 'done' && s.done]}>{t.title}</Text>
-                {meta(t, store.today) ? <Text style={s.small}>{meta(t, store.today)}</Text> : null}
+                {meta(t, store.today, projectOf(t)) ? <Text style={s.small}>{meta(t, store.today, projectOf(t))}</Text> : null}
+                {store.workRun?.taskId === t.id ? <Chip tone="ok" label="Timer running" /> : null}
                 {t.repeat ? <Text style={s.small}>{habitLine(t)}</Text> : null}
                 {t.doneMinimum ? <Chip tone="ok" label="Smallest version counted" /> : null}
                 {t.essential && t.status !== 'done' ? <Chip label="Essential" /> : null}
               </View>
               {t.missed && t.status !== 'done' ? (
                 <Pressable onPress={() => onWhy(t.id)} accessibilityRole="button" accessibilityLabel={`Why was ${t.title} missed?`}><Text style={s.why}>Why?</Text></Pressable>
+              ) : null}
+              {store.modules.work && t.status !== 'done' ? (
+                <Pressable onPress={() => void (store.workRun?.taskId === t.id ? store.stopWork() : store.startWork(t.id))} accessibilityRole="button" accessibilityLabel={store.workRun?.taskId === t.id ? `Stop timer for ${t.title}` : `Start timer for ${t.title}`} hitSlop={8}>
+                  <Icon name={store.workRun?.taskId === t.id ? 'pause' : 'play'} size={20} />
+                </Pressable>
               ) : null}
               <Pressable onPress={() => onMenu(t.id)} accessibilityRole="button" accessibilityLabel={`More actions for ${t.title}`} hitSlop={8}><Icon name="more-horizontal" size={20} tint={color.text2} /></Pressable>
             </View>

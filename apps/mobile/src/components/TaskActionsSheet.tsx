@@ -3,7 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 import { RepeatPicker } from './RepeatPicker';
-import { Icon, Overline, type IconName } from './ui';
+import { Icon, Overline, Pills, type IconName } from './ui';
 
 /** The "..." menu for one task. Every action is reversible: nothing here deletes. */
 export function TaskActionsSheet({ taskId, onClose, onWhy }: { taskId: string | null; onClose: () => void; onWhy: (id: string) => void }) {
@@ -15,6 +15,9 @@ export function TaskActionsSheet({ taskId, onClose, onWhy }: { taskId: string | 
   const act = (fn: () => Promise<void>) => async () => { await fn(); onClose(); };
   const rows: Array<{ icon: IconName; label: string; run: () => void }> = [
     { icon: 'check', label: done ? 'Mark not done' : 'Mark done', run: act(() => store.toggleDone(task.id)) },
+    ...(store.modules.work && !done ? [store.workRun?.taskId === task.id
+      ? { icon: 'pause' as IconName, label: 'Stop timer', run: act(async () => { await store.stopWork(); }) }
+      : { icon: 'play' as IconName, label: 'Start timer', run: act(() => store.startWork(task.id)) }] : []),
     ...(!done ? [{ icon: 'shield' as IconName, label: task.essential ? 'Not essential' : 'Mark as essential', run: act(() => store.toggleEssential(task.id)) }] : []),
     ...(!done && !task.parked ? [{ icon: 'sunrise' as IconName, label: 'Move to tomorrow', run: act(() => store.moveToTomorrow(task.id)) }] : []),
     ...(!done ? [task.parked
@@ -29,6 +32,11 @@ export function TaskActionsSheet({ taskId, onClose, onWhy }: { taskId: string | 
       <View style={s.sheet}>
         <Overline>{task.title}</Overline>
         <RepeatPicker value={choiceOf(task.repeat)} onChange={(v) => void store.setRepeat(task.id, v)} />
+        {store.modules.work && store.projects.length ? (
+          <Pills label="Project" value={store.projects.some((p) => p.id === task.projectId) ? task.projectId! : ''}
+            options={[{ value: '', label: 'No project' }, ...store.projects.map((p) => ({ value: p.id, label: p.name }))]}
+            onChange={(v) => void store.setTaskProject(task.id, v || null)} />
+        ) : null}
         {rows.map((r) => (
           <Pressable key={r.label} onPress={r.run} style={s.row} accessibilityRole="button" accessibilityLabel={r.label}>
             <Icon name={r.icon} size={20} />

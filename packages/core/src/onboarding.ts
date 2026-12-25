@@ -18,7 +18,8 @@ export const SETUP_PARTS: ReadonlyArray<{ id: SetupPart; label: string; hint: st
   { id: 'office', label: 'Office', hint: 'In, out, leave' },
   { id: 'travel', label: 'Travel', hint: 'When to leave' },
   { id: 'money', label: 'Money', hint: 'What you spend' },
-  { id: 'focus', label: 'Focus', hint: 'Timed work' },
+  { id: 'focus', label: 'Focus', hint: 'Short sessions' },
+  { id: 'work', label: 'Work timer', hint: 'Time on projects' },
 ];
 
 /** How much RE:SET should speak up. */

@@ -7,7 +7,7 @@ import { canFillScreen, canRing, openFullScreenSettings } from '../data/notify';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
-const ICON: Record<SetupPart, IconName> = { water: 'droplet', sleep: 'moon', walking: 'activity', office: 'briefcase', travel: 'navigation', money: 'credit-card', focus: 'target' };
+const ICON: Record<SetupPart, IconName> = { water: 'droplet', sleep: 'moon', walking: 'activity', office: 'briefcase', travel: 'navigation', money: 'credit-card', focus: 'target', work: 'clock' };
 const modes = TRAVEL_MODES.map(([value, label]) => ({ value, label }));
 
 /** First run. Only the parts you pick are asked about and shown, and every question can be left empty. */

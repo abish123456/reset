@@ -1,5 +1,6 @@
 import {
   type AccountState, type SignInResult, type SignUpResult,
+  allEntries, entriesFor, workKey, type Project, type TimeEntry, type WorkRun,
   createSyncer, type AuthUser, type Syncer, type SyncStatus,
   focusGoals, needsOnboarding, planSetup, skippedProfile, type SetupAnswers, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
@@ -142,6 +143,22 @@ interface Store {
   closeDay(input: CloseDayInput): Promise<void>;
   addTask(input: NewTask): Promise<void>;
   toggleDone(id: string): Promise<void>;
+  /** The work timer: the one running now, every kept stretch of time, and the projects. */
+  workRun: WorkRun | null;
+  workEntries: TimeEntry[];
+  projects: Project[];
+  /** Start timing a task. One already running is stopped and kept first. */
+  startWork(taskId: string): Promise<void>;
+  /** False if it was under a minute and so not kept. */
+  stopWork(): Promise<boolean>;
+  /** Stop without counting the time. */
+  discardWork(): Promise<void>;
+  /** Time you forgot to start the timer for, ending now. */
+  addWorkTime(taskId: string, minutes: number): Promise<void>;
+  removeWorkEntry(id: string): Promise<void>;
+  addProject(name: string, goal: string): Promise<void>;
+  removeProject(id: string): Promise<void>;
+  setTaskProject(taskId: string, projectId: string | null): Promise<void>;
   startTask(id: string): Promise<void>;
   /** Essential tasks stay on screen in Bad Day Mode. */
   toggleEssential(id: string): Promise<void>;
@@ -326,6 +343,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [pauses, setPauses] = useState<PurchasePause[]>([]);
   const [weekly, setWeekly] = useState<WeeklyRecord | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [workEntries, setWorkEntries] = useState<TimeEntry[]>([]);
+  const [workRun, setWorkRun] = useState<WorkRun | null>(null);
+  const runRef = useRef<WorkRun | null>(null);
   const [freshStartDays, setFreshStartDays] = useState<number | null>(null);
   const [money, setMoneyState] = useState<MoneySettings>(() => mergeMoneySettings(null));
   const [notifSettings, setNotifSettingsState] = useState<NotificationSettings>(() => mergeSettings(null));
@@ -423,6 +444,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setPauses(savedPauses);
       setMoneyState(savedMoney);
       setWeekly(savedWeekly);
+      setProjects((all['work.projects'] as Project[] | undefined) ?? []);
+      setWorkEntries(allEntries(all));
       return;
     }
   }, [today]);
@@ -447,6 +470,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         tripRef.current = (await r.getSetting<ActiveTrip>('trip.active')) ?? null;
         setTripState(tripRef.current);
         setWeather((await r.getSetting<Weather>('weather.cache')) ?? null);
+        runRef.current = (await r.getSetting<WorkRun>('work.run')) ?? null;
+        setWorkRun(runRef.current);
         setPermission(await notify.getPermission());
         setFocusRun((await r.getSetting<FocusRun>('focus.active')) ?? null);
         const savedLock = mergeLockSettings(await r.getSetting<Partial<LockSettings>>('lock.settings'));
@@ -538,6 +563,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await repo.current!.saveTask(next);
     setTasks((ts) => (ts.some((t) => t.id === next.id) ? ts.map((t) => (t.id === next.id ? next : t)) : [...ts, next]));
   }, []);
+
+  const keepRun = useCallback(async (next: WorkRun | null) => {
+    runRef.current = next; // Set before anything is awaited, so a run can never be kept twice.
+    setWorkRun(next);
+    await repo.current!.setSetting('work.run', next);
+  }, []);
+
+  const keepEntries = useCallback(async (made: TimeEntry[]) => {
+    for (const { id, ...record } of made) await repo.current!.setSetting(workKey(localDay(new Date(record.startedAt)), id), record);
+    setWorkEntries((all) => [...all, ...made].sort((a, b) => a.startedAt.localeCompare(b.startedAt)));
+  }, []);
+
+  /** Stop the running timer and, unless it is thrown away, keep its time on record and on the task. */
+  const endRun = useCallback(async (task: Task | undefined, keep = true) => {
+    const run = runRef.current;
+    if (!run) return false;
+    const now = new Date();
+    await keepRun(null);
+    const made = keep ? entriesFor(run, task ?? { title: 'Removed task', projectId: null }, now, () => Crypto.randomUUID()) : [];
+    await keepEntries(made);
+    if (task) {
+      const sec = made.reduce((n, e) => n + e.seconds, 0);
+      await persist({ ...task, status: task.status === 'progress' ? 'paused' : task.status, workedSec: task.workedSec + sec, updatedAt: now.toISOString() });
+    }
+    return made.length > 0;
+  }, [keepRun, keepEntries, persist]);
+
+  // Finishing or parking the task, or switching the work timer off, stops the clock however it was done.
+  useEffect(() => {
+    if (!ready || !workRun) return;
+    const task = tasks.find((t) => t.id === workRun.taskId);
+    if (!task || task.status === 'done' || task.parked || !modules.work) void endRun(task);
+  }, [ready, workRun, tasks, modules.work, endRun]);
 
   // Keep reminders, the inbox and "missed" up to date: on every relevant change, once a minute, and when the app comes back.
   useEffect(() => {
@@ -650,6 +708,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           settings: travelState, trips, arriveBy: details.officeStart, officeDays: details.officeDays, log: officeLog,
           goingOn: trip ? localDay(new Date(trip.leftAt)) : null,
         },
+        working: workRun ? { title: tasks.find((t) => t.id === workRun.taskId)?.title ?? 'your task', startedAt: workRun.startedAt } : null,
         answered,
       };
       const plan = planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]);
@@ -661,7 +720,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, workRun, tick]);
 
   const auto = useAutoTravel({ repo, ready, tick, today, stops: travelStops(places), trips });
 
@@ -988,6 +1047,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (startTime && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
       setRepeat: (id, choice) => apply(id, (t, now) => setRepeat(t, choice, { today, now, newSeriesId: Crypto.randomUUID() })),
+      workRun, workEntries, projects,
+      async startWork(taskId) {
+        const t = find(taskId);
+        if (!t || t.status === 'done' || runRef.current?.taskId === taskId) return;
+        if (runRef.current) await endRun(find(runRef.current.taskId));
+        const now = new Date().toISOString();
+        await keepRun({ taskId, startedAt: now });
+        await persist({ ...t, status: 'progress', parked: false, missed: false, updatedAt: now });
+        // So it can ask "still working?" if the timer is forgotten.
+        if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
+      stopWork: () => endRun(runRef.current ? find(runRef.current.taskId) : undefined),
+      async discardWork() { await endRun(runRef.current ? find(runRef.current.taskId) : undefined, false); },
+      async addWorkTime(taskId, minutes) {
+        const t = find(taskId);
+        if (!t || !(minutes >= 1)) return;
+        const now = new Date();
+        const made = entriesFor({ taskId, startedAt: new Date(now.getTime() - Math.min(minutes, 16 * 60) * 60_000).toISOString() }, t, now, () => Crypto.randomUUID());
+        await keepEntries(made);
+        await persist({ ...t, workedSec: t.workedSec + made.reduce((n, e) => n + e.seconds, 0), updatedAt: now.toISOString() });
+      },
+      async removeWorkEntry(id) {
+        const entry = workEntries.find((e) => e.id === id);
+        // Kept empty, so other phones hear of it.
+        const key = Object.keys(await repo.current!.listSettings()).find((k) => k.startsWith('work:') && k.endsWith(`:${id}`));
+        if (key) await repo.current!.setSetting(key, null);
+        setWorkEntries((all) => all.filter((e) => e.id !== id));
+        const t = entry ? find(entry.taskId) : undefined;
+        if (t && entry) await persist({ ...t, workedSec: Math.max(0, t.workedSec - entry.seconds), updatedAt: new Date().toISOString() });
+      },
+      async addProject(name, goal) {
+        const n = name.trim();
+        if (!n || projects.some((p) => p.name.toLowerCase() === n.toLowerCase())) return;
+        const next = [...projects, { id: Crypto.randomUUID(), name: n, goal: goal.trim() }];
+        setProjects(next);
+        await repo.current!.setSetting('work.projects', next);
+      },
+      async removeProject(id) {
+        const next = projects.filter((p) => p.id !== id);
+        setProjects(next);
+        await repo.current!.setSetting('work.projects', next);
+      },
+      setTaskProject: (taskId, projectId) => apply(taskId, (t, now) => ({ ...t, projectId, updatedAt: now.toISOString() })),
       toggleDone: (id) => apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now))),
       startTask: (id) => apply(id, (t, now) => ({ ...t, status: 'progress', updatedAt: now.toISOString() })),
       async scheduleTask(id, startTime, durationMin) {

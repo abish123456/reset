@@ -209,3 +209,13 @@ describe('not opened for a while', () => {
   });
   it('says nothing when there is nothing that runs out', () => expect(comeback(false)).toEqual([]));
 });
+
+describe('a forgotten work timer', () => {
+  const now = new Date(2026, 11, 22, 9, 30);
+  const ctx = { now, settings: DEFAULT_NOTIFICATION_SETTINGS, badDay: false, leaveDays: [] as string[], focusUntil: null, dayClosed: false };
+  const asked = (startedAt: Date) => planNotifications([], { ...ctx, working: { title: 'Report', startedAt: startedAt.toISOString() } }).filter((p) => p.kind === 'work');
+  it('asks once, four hours in', () => {
+    expect(asked(new Date(2026, 11, 22, 9, 0))).toMatchObject([{ at: new Date(2026, 11, 22, 13, 0).toISOString(), title: 'Still working?' }]);
+  });
+  it('does not ask again once that moment has passed', () => expect(asked(new Date(2026, 11, 22, 1, 0))).toEqual([]));
+});

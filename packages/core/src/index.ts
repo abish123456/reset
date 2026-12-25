@@ -30,3 +30,4 @@ export * from './travel';
 export * from './weather';
 export * from './summaries';
 export * from './autoTravel';
+export * from './work';

@@ -14,7 +14,7 @@ const answers = (o: Partial<SetupAnswers> = {}): SetupAnswers => ({
 describe('first-time setup', () => {
   it('switches on only what was picked', () => {
     const plan = planSetup(answers({ parts: ['water', 'sleep'] }), ctx);
-    expect(plan.modules).toEqual({ water: true, sleep: true, walking: false, office: false, travel: false, money: false, focus: false });
+    expect(plan.modules).toEqual({ water: true, sleep: true, walking: false, office: false, travel: false, money: false, focus: false, work: false });
     expect(Object.keys(plan.modules)).toHaveLength(SETUP_PARTS.length);
     expect(plan.profile).toMatchObject({ skipped: false, goals: [] });
   });
