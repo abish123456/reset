@@ -59,6 +59,8 @@ export function suggestPriorities(tasks: Task[], choices: Record<string, Leftove
 
 export interface CloseDayInput {
   choices: Record<string, LeftoverChoice>;
+  /** The day picked for a task moved later. Without one it moves LATER_DAYS ahead. */
+  dates?: Record<string, string>;
   win: string;
   energy: DayRecord['energy'];
   /** Up to three titles. Empty ones are ignored. A title matching an open task reuses that task. */
@@ -93,7 +95,10 @@ export function planCloseDay(
     if (choice === 'drop') { drop.add(t.id); continue; }
     const cleared = { ...t, big: false };
     if (choice === 'park') changed.set(t.id, park(cleared, now));
-    else if (choice === 'later') changed.set(t.id, { ...moveToTomorrow(cleared, today, now), dueDate: addDays(today, LATER_DAYS) });
+    else if (choice === 'later') {
+      const picked = input.dates?.[t.id];
+      changed.set(t.id, { ...moveToTomorrow(cleared, today, now), dueDate: picked && picked > today ? picked : addDays(today, LATER_DAYS) });
+    }
     else changed.set(t.id, moveToTomorrow(cleared, today, now));
   }
 

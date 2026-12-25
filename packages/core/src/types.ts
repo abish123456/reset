@@ -101,6 +101,8 @@ export interface NotificationSettings {
   quietFrom: string; // HH:MM
   quietTo: string; // HH:MM
   holdDuringFocus: boolean;
+  /** Sound and vibration with reminders. Alarms always ring. */
+  sound: boolean;
   /** Minutes a snoozed reminder waits. */
   snoozeMin: 5 | 10 | 15 | 30;
   /** Reminders to drink water, spaced through the day. */
@@ -124,6 +126,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   quietFrom: '22:30',
   quietTo: '07:00',
   holdDuringFocus: true,
+  sound: true,
   snoozeMin: 10,
   water: false,
   waterEveryHours: 0,

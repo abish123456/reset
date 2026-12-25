@@ -1,4 +1,4 @@
-import { SNOOZE_CHOICES, addDays, alarmDaysLabel, clockLabel, confirmLabel, dayLabel, groupInbox, isOver, localDay, moduleLabel, type Alarm, type InboxItem, type NotifKind, type PlannedNotification } from '@reset/core';
+import { SHRINK_MIN, SNOOZE_CHOICES, addDays, alarmDaysLabel, clockLabel, confirmLabel, dayLabel, groupInbox, isOver, localDay, moduleLabel, type Alarm, type InboxItem, type NotifKind, type PlannedNotification } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { AlarmSheet } from '../components/AlarmSheet';
@@ -14,8 +14,8 @@ const ICON: Record<NotifKind, IconName> = {
 
 export type AlertsTab = 'inbox' | 'coming' | 'alarms';
 
-export function NotificationsScreen({ tab, onTab, onBack, onSettings, onOpen, onSkip }: {
-  tab: AlertsTab; onTab: (t: AlertsTab) => void; onBack: () => void; onSettings: () => void; onOpen: (item: InboxItem) => void; onSkip: (item: PlannedNotification) => void;
+export function NotificationsScreen({ tab, onTab, onBack, onSettings, onOpen, onSkip, onShrink }: {
+  tab: AlertsTab; onTab: (t: AlertsTab) => void; onBack: () => void; onSettings: () => void; onOpen: (item: InboxItem) => void; onSkip: (item: PlannedNotification) => void; onShrink: () => void;
 }) {
   const store = useStore();
   return (
@@ -28,7 +28,7 @@ export function NotificationsScreen({ tab, onTab, onBack, onSettings, onOpen, on
           right={<Pressable onPress={onSettings} accessibilityRole="button" accessibilityLabel="Notification settings" style={st.gear}><Icon name="settings" size={18} /></Pressable>}
         />
         <Pills label="Show" value={tab} onChange={onTab} options={[{ value: 'inbox', label: store.unread ? `Inbox · ${store.unread}` : 'Inbox' }, { value: 'coming', label: 'Coming up' }, { value: 'alarms', label: 'My alarms' }]} />
-        {tab === 'inbox' ? <Inbox onOpen={onOpen} /> : tab === 'coming' ? <ComingUp onSkip={onSkip} /> : <MyAlarms />}
+        {tab === 'inbox' ? <Inbox onOpen={onOpen} /> : tab === 'coming' ? <ComingUp onSkip={onSkip} onShrink={onShrink} /> : <MyAlarms />}
       </ScrollView>
     </>
   );
@@ -72,7 +72,7 @@ function Inbox({ onOpen }: { onOpen: (item: InboxItem) => void }) {
 }
 
 /** Every alarm and reminder still to come today and tomorrow, with the three answers. */
-function ComingUp({ onSkip }: { onSkip: (item: PlannedNotification) => void }) {
+function ComingUp({ onSkip, onShrink }: { onSkip: (item: PlannedNotification) => void; onShrink: () => void }) {
   const store = useStore();
   const [open, setOpen] = useState<string | null>(null);
   const tomorrow = addDays(store.today, 1);
@@ -110,6 +110,7 @@ function ComingUp({ onSkip }: { onSkip: (item: PlannedNotification) => void }) {
                     {expanded && confirm ? (
                       <View style={st.answers}>
                         <Button label={confirm} onPress={() => { setOpen(null); void store.answer(p, 'confirm'); }} />
+                        {p.taskId ? <Button kind="soft" icon="play" label={`Shrink to ${SHRINK_MIN} min`} onPress={() => { setOpen(null); void store.answer(p, 'shrink'); onShrink(); }} /> : null}
                         <Text style={st.small}>Snooze for</Text>
                         <Pills label="Snooze for" value={null} onChange={(m: number) => { setOpen(null); void store.answer(p, 'snooze', m); }} options={SNOOZE_CHOICES.map((m) => ({ value: m as number, label: `${m} min` }))} />
                         <Button kind="soft" label="Skip" onPress={() => { setOpen(null); onSkip(p); }} />

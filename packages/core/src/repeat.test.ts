@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import {
-  bigThree, createSqlRepo, dueOccurrences, flushDue, habitRecord, isLapsed, mergeSettings, parseQuickAdd, pickWhatNow,
+  bigThree, createSqlRepo, dueOccurrences, flushDue, habitRecord, habitsKept, isLapsed, mergeSettings, parseQuickAdd, pickWhatNow,
   planCloseDay, planFreshStart, planNotifications, ruleFor, setRepeat, splitTasks,
   type PlanContext, type SqlDriver, type Task,
 } from './index';
@@ -65,6 +65,14 @@ describe('repeating tasks', () => {
     const plan = planCloseDay(all, { choices: {}, win: '', energy: null, priorities: [] }, { today: TODAY, now: new Date('2026-12-22T15:00:00Z'), newId: () => 'x' });
     expect(plan.save.map((t) => t.id)).toEqual(['b']);
     expect(planFreshStart(all, new Date()).save.map((t) => t.id)).toEqual(['b']);
+  });
+
+  it('adds up all habits over some days', () => {
+    const all = [habit(done('2026-12-19')), habit({ id: 'x', dueDate: '2026-12-20' }), habit(done('2026-12-21')), habit()];
+    expect(habitsKept(all, '2026-12-16', TODAY, TODAY)).toEqual({ done: 2, due: 3 });
+    expect(habitsKept(all, '2026-12-16', TODAY, TODAY, ['2026-12-20'])).toEqual({ done: 2, due: 2 });
+    expect(habitsKept(all, '2026-12-09', '2026-12-15', TODAY)).toEqual({ done: 0, due: 0 });
+    expect(habitsKept([task()], '2026-12-16', TODAY, TODAY)).toEqual({ done: 0, due: 0 });
   });
 
   it('counts the last week from when it began, not counting an unfinished today', () => {

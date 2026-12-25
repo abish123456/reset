@@ -101,3 +101,12 @@ describe('suggested priorities', () => {
     expect(suggestPriorities(tasks, { a: 'drop', d: 'later' }, today)).toEqual(['B', 'E', 'C']);
   });
 });
+
+describe('moving a task to a chosen day', () => {
+  it('uses the picked day, and ignores one that has passed', () => {
+    const tasks = [task({ id: 'a' }), task({ id: 'b' })];
+    const plan = planCloseDay(tasks, input({ choices: { a: 'later', b: 'later' }, dates: { a: '2027-01-15', b: today } }), ctx);
+    expect(plan.save.find((t) => t.id === 'a')!.dueDate).toBe('2027-01-15');
+    expect(plan.save.find((t) => t.id === 'b')!.dueDate! > today).toBe(true);
+  });
+});

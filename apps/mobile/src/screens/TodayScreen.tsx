@@ -1,6 +1,7 @@
-import { buildToday, dayType, formatDuration, formatTime, isWorking, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
+import { buildToday, dayType, focusMinutesOn, formatDuration, localDay, runSeconds, formatTime, isWorking, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
@@ -19,11 +20,15 @@ const TONE: Record<BlockTone, { bg: string; border: string; fg: string }> = {
 /** Plan vs reality: what you planned (grey) next to what happened (coloured). */
 export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { onPlan: (taskId: string) => void; onReviewTomorrow: () => void; onOffice: () => void; onTravel: () => void }) {
   const store = useStore();
+  const width = useContentWidth();
   const now = new Date();
   const view = useMemo(() => buildToday(store.tasks, store.skips, store.today), [store.tasks, store.skips, store.today]);
   const planned = useMemo(() => layoutBlocks(view.planned), [view.planned]);
   const recorded = useMemo(() => layoutBlocks(view.recorded), [view.recorded]);
   const load = tomorrowLoad(store.tasks, store.today);
+  // Time really tracked today: focus sessions, the work timer and the one running now.
+  const worked = store.workEntries.filter((e) => localDay(new Date(e.startedAt)) === store.today).reduce((n, e) => n + e.seconds, 0) + runSeconds(store.workRun, now);
+  const recordedMin = focusMinutesOn(store.focusSessions, store.today) + Math.floor(worked / 60);
   const unscheduled = store.badDay ? view.unscheduled.filter((t) => t.essential) : view.unscheduled;
 
   const hours = (view.windowEnd - view.windowStart) / 60;
@@ -61,13 +66,14 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
   );
 
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
+    <ScrollView style={s.page} contentContainerStyle={[s.content, width]}>
       <ScreenTitle
         overline={longDate(now)}
         title="Your day"
         right={
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.cap}>Planned {formatDuration(view.plannedMin)}</Text>
+            {recordedMin ? <Text style={s.cap}>Recorded {formatDuration(recordedMin)}</Text> : null}
             <Text style={s.strong}>{view.dayDone} of {view.dayTotal} done</Text>
           </View>
         }
@@ -108,6 +114,8 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
         </Card>
       ) : null}
 
+      <Columns
+        main={<>
       <Card style={{ gap: space.sm }}>
         <View style={s.laneHead}>
           <View style={{ width: GUTTER }} />
@@ -130,6 +138,8 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
         </View>
       </Card>
 
+        </>}
+        side={<>
       <Card style={{ gap: space.md }}>
         <Text style={s.h3} accessibilityRole="header">Not scheduled</Text>
         {unscheduled.length === 0 ? (
@@ -157,6 +167,8 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
           A finished task sits at the time you ticked it off.
         </Text>
       </Card>
+        </>}
+      />
     </ScrollView>
   );
 }

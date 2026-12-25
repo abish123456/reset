@@ -14,8 +14,11 @@ export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'mi
 /** Where tapping an inbox item should take you. */
 export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'office' | 'travel' | 'work' | 'due' | 'none';
 
-/** The three answers every reminder and alarm takes. */
-export type Answer = 'confirm' | 'snooze' | 'skip';
+/** How a reminder or alarm can be answered. "shrink" starts a short go at a task instead of the whole thing. */
+export type Answer = 'confirm' | 'snooze' | 'skip' | 'shrink';
+
+/** How long "Shrink" asks for. */
+export const SHRINK_MIN = 5;
 
 /** What "confirm" is called for each kind, or null if it has nothing to answer. */
 export function confirmLabel(kind: NotifKind): string | null {
@@ -27,6 +30,17 @@ export function confirmLabel(kind: NotifKind): string | null {
   if (kind === 'leave') return "I'm leaving";
   if (kind === 'reminder' || kind === 'follow-up' || kind === 'last-nudge' || kind === 'alarm' || kind === 'due') return 'Done';
   return null;
+}
+
+/**
+ * The buttons on the notification itself. A phone shows three at most, so a task's later
+ * nudges swap one for "Shrink": Skip goes first, then Snooze, once it is the last nudge.
+ */
+export function notificationButtons(kind: NotifKind): Answer[] {
+  if (!confirmLabel(kind)) return [];
+  if (kind === 'follow-up') return ['confirm', 'shrink', 'snooze'];
+  if (kind === 'last-nudge') return ['confirm', 'shrink', 'skip'];
+  return ['confirm', 'snooze', 'skip'];
 }
 
 /** Which part of the app a notification came from. */
@@ -152,7 +166,7 @@ export function deliveryTime(at: Date, ctx: Pick<PlanContext, 'settings' | 'focu
 }
 
 function wording(kind: NotifKind, task: Task): { title: string; body: string } {
-  if (kind === 'follow-up') return { title: task.title, body: 'Still on for this? Do it, shrink it to 5 minutes, or tell us why not.' };
+  if (kind === 'follow-up') return { title: task.title, body: 'Still on for this? Do it, or shrink it to 5 minutes.' };
   if (kind === 'last-nudge') return { title: task.title, body: 'Last nudge for now. Even a 2-minute version counts.' };
   return { title: task.title, body: task.estimateMin ? `It is time. About ${task.estimateMin} min planned.` : 'It is time to start.' };
 }
@@ -210,6 +224,8 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
         const start = atTime(day, t.startTime);
         const seen = new Set<number>();
         for (const step of steps) {
+          // Once it is started there is nothing to chase.
+          if (t.status === 'progress' && step.step !== 'reminder') continue;
           const planned = new Date(start.getTime() + step.offsetMin * 60_000);
           if (planned.getTime() <= now.getTime()) continue;
           const at = deliveryTime(planned, ctx);
@@ -333,7 +349,7 @@ export function snoozeAgain(p: PlannedNotification, now: Date, min: number): Pla
 /** A "remind me again in 10 minutes" for one task. */
 export function snoozeNotification(task: Task, now: Date, min = SNOOZE_MIN): PlannedNotification {
   const at = new Date(now.getTime() + min * 60_000);
-  return { key: `snooze:${task.id}:${at.getTime()}`, at: at.toISOString(), kind: 'follow-up', taskId: task.id, title: task.title, body: 'Snoozed reminder. Do it, shrink it, or tell us why not.' };
+  return { key: `snooze:${task.id}:${at.getTime()}`, at: at.toISOString(), kind: 'follow-up', taskId: task.id, title: task.title, body: 'Snoozed reminder. Do it, or shrink it to 5 minutes.' };
 }
 
 /**

@@ -7,7 +7,7 @@ import { Button, Icon, type IconName } from './ui';
 /** From this width the app is on a computer or a large tablet: the menu sits at the side. */
 export const WIDE_FROM = 900;
 
-export type Place = 'home' | 'today' | 'health' | 'insights' | 'tasks' | 'focus' | 'money' | 'work' | 'due' | 'office' | 'travel' | 'alerts' | 'settings';
+export type Place = 'home' | 'today' | 'health' | 'insights' | 'tasks' | 'focus' | 'money' | 'work' | 'due' | 'travel' | 'alerts' | 'settings';
 
 export function Sidebar({ active, onGo, onAdd }: { active: Place | null; onGo: (p: Place) => void; onAdd: () => void }) {
   const store = useStore();
@@ -34,10 +34,9 @@ export function Sidebar({ active, onGo, onAdd }: { active: Place | null; onGo: (
         {item('insights', 'Insights', 'bar-chart-2')}
         <View style={s.gap} />
         {modules.focus ? item('focus', 'Focus', 'target') : null}
-        {modules.work ? item('work', 'Work timer', 'clock') : null}
+        {modules.work || modules.office ? item('work', 'Work', 'briefcase') : null}
         {modules.money ? item('money', 'Money', 'credit-card') : null}
         {modules.due ? item('due', 'Bills & dates', 'file-text') : null}
-        {modules.office ? item('office', 'Office', 'briefcase') : null}
         {modules.travel ? item('travel', 'Travel', 'navigation') : null}
         <View style={s.gap} />
         {item('alerts', unread ? `Notifications (${unread})` : 'Notifications', 'bell')}

@@ -1,6 +1,7 @@
 import { DEFAULT_FOCUS_MIN, FOCUS_GOAL_MIN, FOCUS_PRESETS, focusLabel, recentSessions, whenLabel } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
@@ -8,13 +9,14 @@ import { color, font, radius, space } from '../theme';
 /** Focus hub: start small, see what you have done, and read the thoughts you parked. */
 export function FocusScreen({ onBack, notice }: { onBack: () => void; notice: string | null }) {
   const store = useStore();
+  const width = useContentWidth();
   const [mins, setMins] = useState<number>(DEFAULT_FOCUS_MIN);
   const task = store.whatNow;
   const title = task?.title ?? 'A focused block';
   const recent = recentSessions(store.focusSessions, 6);
 
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
+    <ScrollView style={s.page} contentContainerStyle={[s.content, width]}>
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Home" style={s.back} hitSlop={8}>
         <Icon name="chevron-left" size={22} />
       </Pressable>
@@ -26,6 +28,8 @@ export function FocusScreen({ onBack, notice }: { onBack: () => void; notice: st
         </Card>
       ) : null}
 
+      <Columns
+        main={<>
       <View style={s.hero}>
         <Overline light>Start small</Overline>
         <Text style={s.heroTitle} accessibilityRole="header">{title}</Text>
@@ -54,6 +58,8 @@ export function FocusScreen({ onBack, notice }: { onBack: () => void; notice: st
         ))}
       </Card>
 
+        </>}
+        side={<>
       <Card style={{ padding: 0, gap: 0 }}>
         <Text style={s.h3}>Parked thoughts</Text>
         {store.thoughts.length === 0 ? <Text style={s.empty}>Thoughts you park during a session land here.</Text> : [...store.thoughts].reverse().map((t) => (
@@ -71,6 +77,8 @@ export function FocusScreen({ onBack, notice }: { onBack: () => void; notice: st
         <Icon name="bell" size={18} />
         <Text style={[s.small, { flex: 1 }]}>During a session, non-urgent reminders are held and delivered when you finish.</Text>
       </Card>
+        </>}
+      />
     </ScrollView>
   );
 }

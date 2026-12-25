@@ -22,6 +22,7 @@ export function DetailsScreen({ onBack }: { onBack: () => void }) {
   const w = store.waterSettings;
   const sl = store.sleepSettings;
   const [town, setTown] = useState(d.town);
+  const [name, setName] = useState(d.name);
   const [editing, setEditing] = useState<{ id?: string; kind: PlaceKind; name: string; address: string } | null>(null);
   const has = (kind: PlaceKind) => store.places.some((p) => p.kind === kind);
   const addPlace = () => setEditing({ kind: !has('home') ? 'home' : !has('office') ? 'office' : 'other', name: '', address: '' });
@@ -38,6 +39,8 @@ export function DetailsScreen({ onBack }: { onBack: () => void }) {
 
       <Card>
         <Overline>About you</Overline>
+        <Text style={s.small}>Name</Text>
+        <TextInput value={name} onChangeText={(v) => { setName(v); void store.setDetails({ name: v.trim() }); }} placeholder="What to call you" placeholderTextColor={color.text2} style={s.field} accessibilityLabel="Name" />
         <NumberField label="Weight" unit="kg" min={25} max={250} value={w.weightKg} onSave={(v) => store.setWaterSettings({ weightKg: v })} />
         <NumberField label="Height" unit="cm" min={100} max={250} value={d.heightCm} onSave={(v) => store.setDetails({ heightCm: v })} />
         <Text style={s.small}>Town</Text>

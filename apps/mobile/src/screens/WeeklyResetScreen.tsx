@@ -1,4 +1,4 @@
-import { WEEKLY_GOALS, blockerTip, changeOptions, deltaLabel, focusLabel, inr, rangeLabel, toggleGoal, type WeekSummary } from '@reset/core';
+import { WEEKLY_GOALS, blockerTip, changeOptions, deltaLabel, focusLabel, habitsKept, inr, rangeLabel, toggleGoal, type WeekSummary } from '@reset/core';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Chip, Icon, Overline } from '../components/ui';
@@ -26,6 +26,7 @@ export function WeeklyResetScreen({ onClose, onDone }: { onClose: () => void; on
   useEffect(() => { void store.loadWeekSummary().then(setSum); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!sum) return <View style={s.page} />;
+  const kept = habitsKept(store.tasks, sum.start, sum.end, store.today, store.leaveDays);
 
   if (finished) {
     return (
@@ -52,6 +53,7 @@ export function WeeklyResetScreen({ onClose, onDone }: { onClose: () => void; on
 
       <View style={s.grid}>
         <Stat label="Tasks done" value={String(sum.done)} note={deltaLabel(sum.done, sum.prev.done)} tone={sum.done > sum.prev.done ? 'ok' : undefined} />
+        {kept.due ? <Stat label="Routines kept" value={`${Math.round((kept.done / kept.due) * 100)}%`} note={`${kept.done} of ${kept.due} done`} /> : null}
         <Stat label="Focus" value={focusLabel(sum.focusMin)} note={deltaLabel(sum.focusMin, sum.prev.focusMin, ' min')} tone={sum.focusMin > sum.prev.focusMin ? 'ok' : undefined} />
         <Stat label="Spent" value={inr(sum.spent)} note={`of ${inr(store.money.weeklyLimit)} limit`} tone={sum.spent > store.money.weeklyLimit * 0.85 ? 'warn' : undefined} />
         <Stat label="Days closed" value={`${sum.closedDays} of ${sum.days}`} note={sum.avgEnergy !== null ? `energy ${sum.avgEnergy} of 5` : null} />

@@ -169,3 +169,12 @@ describe('schema v3', () => {
     expect(db.prepare('pragma user_version').get()).toEqual({ user_version: 6 });
   });
 });
+
+describe('missed days of a repeating task', () => {
+  it('leave the day view instead of piling up', () => {
+    const habit = { repeat: 'daily' as const, seriesId: 's' };
+    const view = buildToday([task({ id: 'old', ...habit, dueDate: '2026-12-20' }), task({ id: 'now', ...habit, dueDate: today })], [], today);
+    expect(view.unscheduled.map((t) => t.id)).toEqual(['now']);
+    expect(view.dayTotal).toBe(1);
+  });
+});

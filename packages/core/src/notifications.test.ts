@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_NOTIFICATION_SETTINGS, clockLabel, deliveryTime, flushDue, groupInbox, markAllRead, markRead, mergeSettings, overdueIds,
   pauseReminders, planNotifications, snoozeNotification, startPause, unreadCount, upsertMissedSummary, type InboxItem, type NotificationSettings, type PlanContext, type Task,
-  finishDue, newDue, snoozeAgain, type Due, type PlannedNotification,
+  finishDue, newDue, notificationButtons, snoozeAgain, type Due, type PlannedNotification,
 } from './index';
 
 const task = (o: Partial<Task> & { id: string }): Task => ({
@@ -233,5 +233,21 @@ describe('bills and renewals', () => {
     const snoozed = snoozeAgain(of([rent])[0]!, now, 90);
     expect(of([rent], [snoozed]).map((p) => p.key)).toContain(snoozed.key);
     expect(of([finishDue(rent, '2026-12-22')], [snoozed]).map((p) => p.key)).not.toContain(snoozed.key);
+  });
+});
+
+describe('shrink', () => {
+  it('offers at most three buttons, with Shrink on the later nudges', () => {
+    expect(notificationButtons('reminder')).toEqual(['confirm', 'snooze', 'skip']);
+    expect(notificationButtons('follow-up')).toEqual(['confirm', 'shrink', 'snooze']);
+    expect(notificationButtons('last-nudge')).toEqual(['confirm', 'shrink', 'skip']);
+    expect(notificationButtons('water')).toEqual(['confirm', 'snooze', 'skip']);
+    expect(notificationButtons('ritual')).toEqual([]);
+  });
+
+  it('stops chasing a task once it is started', () => {
+    const started = task({ id: 'walk', startTime: '10:00', status: 'progress' });
+    expect(times(planNotifications([started], ctx()))).toEqual(['reminder@10:00']);
+    expect(times(planNotifications([started], ctx({ now: at(10, 2) })))).toEqual([]);
   });
 });

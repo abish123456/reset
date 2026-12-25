@@ -1,6 +1,7 @@
 import { billsThisWeek, byCategory, expensesOn, hasGoal, hms, inr, limitState, pauseEnded, pauseLeftSec } from '@reset/core';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { ExpenseSheet, MoneySetupSheet, PauseSheet } from '../components/MoneySheets';
 import { Button, Card, Chip, Icon, ScreenTitle, type IconName } from '../components/ui';
 import { useStore } from '../data/store';
@@ -34,6 +35,7 @@ export function MoneyScreen({ onBack, onOpenPause }: { onBack: () => void; onOpe
   const [pausing, setPausing] = useState(false);
   const [setup, setSetup] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const width = useContentWidth();
   const waiting = store.waitingPauses;
   const now = useNow(waiting.length > 0);
   const week = limitState(store.spentWeek, store.money.weeklyLimit);
@@ -44,12 +46,14 @@ export function MoneyScreen({ onBack, onOpenPause }: { onBack: () => void; onOpe
   const m = store.money;
 
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
+    <ScrollView style={s.page} contentContainerStyle={[s.content, width]}>
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={s.back} hitSlop={8}><Icon name="chevron-left" size={22} /></Pressable>
       <ScreenTitle overline="This week" title="Money" right={<Button label="Add" icon="plus" onPress={() => setAdding(true)} />} />
 
       {notice ? <Card style={{ backgroundColor: color.okSoft, borderColor: color.okSoft }}><Text style={{ color: color.ok, fontWeight: '600' }}>{notice}</Text></Card> : null}
 
+      <Columns
+        main={<>
       <Card>
         <View style={s.between}>
           <View>
@@ -78,6 +82,8 @@ export function MoneyScreen({ onBack, onOpenPause }: { onBack: () => void; onOpe
         ))}
       </Card>
 
+        </>}
+        side={<>
       {waiting.map((p) => {
         const ended = pauseEnded(p, now);
         return (
@@ -116,6 +122,8 @@ export function MoneyScreen({ onBack, onOpenPause }: { onBack: () => void; onOpe
       <ExpenseSheet visible={adding} onClose={() => setAdding(false)} />
       <PauseSheet visible={pausing} onClose={() => setPausing(false)} onStarted={(t) => setNotice(`${t} is paused for 24 hours. We will remind you.`)} />
       {setup ? <MoneySetupSheet visible onClose={() => setSetup(false)} /> : null}
+        </>}
+      />
     </ScrollView>
   );
 }

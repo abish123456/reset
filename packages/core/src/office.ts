@@ -21,6 +21,7 @@ export interface OfficeDay {
   /** The office hours that day, kept so changing them later does not rewrite the past. */
   start: string | null;
   end: string | null;
+  note?: string;
 }
 
 export const EMPTY_DAY: OfficeDay = { type: null, in: null, out: null, breakMin: 0, start: null, end: null };

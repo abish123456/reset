@@ -1,141 +1,68 @@
-import { addDays, clockLabel, dayLabel, focusLabel, localDay, weekStart, workWeek, type WorkShare } from '@reset/core';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { RunningWork } from '../components/RunningWork';
-import { BackButton, Button, Card, Icon, NumberField, Overline, Pills, ScreenTitle } from '../components/ui';
+import { WIDE_FROM } from '../components/Sidebar';
+import { BackButton, Button, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
-import { color, font, radius, space } from '../theme';
+import { color, space } from '../theme';
+import { Attendance } from './work/Attendance';
+import { ProjectsTab } from './work/ProjectsTab';
+import { TasksTab, type TaskFilters } from './work/TasksTab';
+import { TimeTab } from './work/TimeTab';
 
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-/** Hours and minutes only: seconds are noise in a report. */
-const spent = (sec: number) => focusLabel(Math.floor(sec / 60));
+export type WorkTab = 'tasks' | 'projects' | 'time' | 'attendance';
 
-/** Time on tasks: the timer, the week by day, project and task, and the projects themselves. */
-export function WorkScreen({ onBack }: { onBack: () => void }) {
+const SUBTITLE: Record<WorkTab, string> = { tasks: 'Tasks with a timer', projects: 'What they add up to', time: 'Where the hours went', attendance: 'Attendance and leave' };
+
+/**
+ * One place for work. Tasks, Projects and Time come with the work timer, Attendance with the office
+ * part; whichever is switched off stays out of sight.
+ */
+export function WorkScreen({ tab, onTab, onBack, onMenu, onDetails, onAdd }: {
+  tab: WorkTab; onTab: (t: WorkTab) => void; onBack: () => void; onMenu: (id: string) => void; onDetails: () => void; onAdd: (projectId: string | null) => void;
+}) {
   const store = useStore();
-  const [back, setBack] = useState(0); // Weeks before this one.
-  const [name, setName] = useState('');
-  const [goal, setGoal] = useState('');
-  const [forTask, setForTask] = useState('');
-  const [minutes, setMinutes] = useState<number | null>(null);
-
-  const day = addDays(weekStart(store.today), -7 * back);
-  const week = workWeek(store.workEntries, store.tasks, store.projects, day, store.workRun, new Date());
-  const most = Math.max(1, ...week.days.map((d) => d.seconds));
-  const open = [...store.lists.today, ...store.lists.tomorrow];
-  const recent = store.workEntries.filter((e) => weekStart(localDay(new Date(e.startedAt))) === week.from).reverse().slice(0, 12);
-  const title = (id: string, fallback: string) => store.tasks.find((t) => t.id === id)?.title ?? fallback;
-
-  const shares = (label: string, rows: WorkShare[]) => (rows.length ? (
-    <View style={{ gap: space.xs }}>
-      <Overline>{label}</Overline>
-      {rows.map((r) => (
-        <View key={r.id ?? 'none'} style={s.line}>
-          <Text style={[s.body, { flex: 1 }]} numberOfLines={1}>{r.name}</Text>
-          <Text style={s.body}>{spent(r.seconds)}</Text>
-        </View>
-      ))}
-    </View>
-  ) : null);
+  const wide = useWindowDimensions().width >= WIDE_FROM;
+  const [filters, setFilters] = useState<TaskFilters>({ filter: 'all', project: 'any', search: '' });
+  const tabs: Array<{ key: WorkTab; label: string }> = [
+    ...(store.modules.work ? [{ key: 'tasks' as const, label: 'Tasks' }, { key: 'projects' as const, label: 'Projects' }, { key: 'time' as const, label: 'Time' }] : []),
+    ...(store.modules.office ? [{ key: 'attendance' as const, label: 'Attendance' }] : []),
+  ];
+  const shown = tabs.find((t) => t.key === tab)?.key ?? tabs[0]?.key;
+  // A project that has since been removed cannot stay picked.
+  const project = filters.project === 'any' || store.projects.some((p) => p.id === filters.project) ? filters.project : 'any';
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={[s.content, wide && { maxWidth: 1040 }]} keyboardShouldPersistTaps="handled">
       <BackButton onPress={onBack} />
-      <ScreenTitle overline="Work" title="Work timer" />
-      <RunningWork />
-
-      <Card style={{ gap: space.sm }}>
-        <Overline>Start a task</Overline>
-        {open.length === 0 ? <Text style={s.small}>No open tasks. Add one with the + button, then start it here.</Text> : null}
-        {open.filter((t) => t.id !== store.workRun?.taskId).map((t) => (
-          <View key={t.id} style={s.line}>
-            <Text style={[s.body, { flex: 1 }]} numberOfLines={2}>{t.title}</Text>
-            <Pressable onPress={() => void store.startWork(t.id)} accessibilityRole="button" accessibilityLabel={`Start timer for ${t.title}`} style={s.go}>
-              <Icon name="play" size={18} />
+      <ScreenTitle
+        overline={shown ? SUBTITLE[shown] : 'Switched off'} title="Work"
+        right={shown === 'tasks' ? <Button label="Add task" icon="plus" onPress={() => onAdd(project === 'any' || !project ? null : project)} /> : undefined}
+      />
+      {tabs.length > 1 ? (
+        <View style={s.seg} accessibilityRole="tablist">
+          {tabs.map((t) => (
+            <Pressable key={t.key} onPress={() => onTab(t.key)} style={[s.segBtn, shown === t.key && s.segOn]} accessibilityRole="tab" accessibilityState={{ selected: shown === t.key }} aria-selected={shown === t.key} accessibilityLabel={t.label}>
+              <Text style={[s.segText, shown === t.key && { color: '#fff' }]}>{t.label}</Text>
             </Pressable>
-          </View>
-        ))}
-      </Card>
-
-      <Card style={{ gap: space.md }}>
-        <View style={s.line}>
-          <Pressable onPress={() => setBack(back + 1)} accessibilityRole="button" accessibilityLabel="Week before" style={s.go}><Icon name="chevron-left" size={18} /></Pressable>
-          <View style={{ flex: 1, alignItems: 'center' }}>
-            <Overline>{back === 0 ? 'This week' : back === 1 ? 'Last week' : `${back} weeks ago`}</Overline>
-            <Text style={s.total}>{spent(week.total)}</Text>
-          </View>
-          <Pressable onPress={() => setBack(back - 1)} disabled={back === 0} accessibilityRole="button" accessibilityLabel="Week after" style={[s.go, back === 0 && { opacity: 0.3 }]}><Icon name="chevron-right" size={18} /></Pressable>
-        </View>
-        <View style={s.bars}>
-          {week.days.map((d, i) => (
-            <View key={d.day} style={s.barCol} accessibilityLabel={`${DAYS[i]} ${spent(d.seconds)}`}>
-              <View style={s.track}><View style={[s.bar, { height: `${Math.round((d.seconds / most) * 100)}%` }]} /></View>
-              <Text style={[s.small, d.day === store.today && { color: color.text, fontWeight: '700' }]}>{DAYS[i]}</Text>
-            </View>
           ))}
         </View>
-        {shares('By project', week.projects)}
-        {shares('By task', week.tasks)}
-      </Card>
-
-      {recent.length ? (
-        <Card style={{ gap: space.sm }}>
-          <Overline>Recorded</Overline>
-          {recent.map((e) => (
-            <View key={e.id} style={s.line}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.body} numberOfLines={1}>{title(e.taskId, e.title)}</Text>
-                <Text style={s.small}>{dayLabel(localDay(new Date(e.startedAt)), store.today)} {clockLabel(e.startedAt)} · {spent(e.seconds)}</Text>
-              </View>
-              <Pressable onPress={() => void store.removeWorkEntry(e.id)} accessibilityRole="button" accessibilityLabel={`Remove time on ${title(e.taskId, e.title)} at ${clockLabel(e.startedAt)}`} style={s.go}>
-                <Icon name="x" size={18} tint={color.text2} />
-              </Pressable>
-            </View>
-          ))}
-        </Card>
       ) : null}
+      {store.modules.work ? <RunningWork /> : null}
 
-      {open.length ? (
-        <Card style={{ gap: space.sm }}>
-          <Overline>Forgot to start it?</Overline>
-          <Pills label="Task" value={forTask} options={open.map((t) => ({ value: t.id, label: t.title }))} onChange={setForTask} />
-          <NumberField label="Minutes worked, up to now" value={minutes} unit="min" min={1} max={960} onSave={setMinutes} />
-          <Button kind="soft" label="Add this time" disabled={!forTask || !minutes} onPress={() => { void store.addWorkTime(forTask, minutes!); setMinutes(null); setForTask(''); }} />
-        </Card>
-      ) : null}
-
-      <Card style={{ gap: space.sm }}>
-        <Overline>Projects</Overline>
-        {store.projects.length === 0 ? <Text style={s.small}>Group tasks to see where your hours go. Pick a task's project from its "…" menu.</Text> : null}
-        {store.projects.map((p) => (
-          <View key={p.id} style={s.line}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.body}>{p.name}</Text>
-              {p.goal ? <Text style={s.small}>{p.goal}</Text> : null}
-            </View>
-            <Pressable onPress={() => void store.removeProject(p.id)} accessibilityRole="button" accessibilityLabel={`Remove project ${p.name}`} style={s.go}>
-              <Icon name="x" size={18} tint={color.text2} />
-            </Pressable>
-          </View>
-        ))}
-        <TextInput value={name} onChangeText={setName} placeholder="New project name" placeholderTextColor={color.text2} style={s.input} accessibilityLabel="New project name" />
-        <TextInput value={goal} onChangeText={setGoal} placeholder="What it is for (optional)" placeholderTextColor={color.text2} style={s.input} accessibilityLabel="What the project is for" />
-        <Button kind="soft" label="Add project" disabled={!name.trim()} onPress={() => { void store.addProject(name, goal); setName(''); setGoal(''); }} />
-      </Card>
+      {shown === 'tasks' ? <TasksTab filters={{ ...filters, project }} onFilters={setFilters} wide={wide} onAdd={() => onAdd(project === 'any' || !project ? null : project)} onMenu={onMenu} />
+        : shown === 'projects' ? <ProjectsTab wide={wide} onOpen={(id) => { setFilters({ filter: 'all', project: id, search: '' }); onTab('tasks'); }} onAdd={onAdd} />
+        : shown === 'time' ? <TimeTab />
+        : shown === 'attendance' ? <Attendance onDetails={onDetails} />
+        : <Text style={s.segText}>Switch on the work timer or Office in Settings to use this.</Text>}
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
   content: { padding: space.lg, paddingTop: space.md, paddingBottom: 40, gap: space.md, maxWidth: 720, width: '100%', alignSelf: 'center' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 36 },
-  body: { fontSize: font.body, color: color.text },
-  small: { fontSize: font.small, color: color.text2 },
-  total: { fontSize: font.title, fontWeight: '700', color: color.text },
-  go: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.muted, alignItems: 'center', justifyContent: 'center' },
-  bars: { flexDirection: 'row', gap: space.sm },
-  barCol: { flex: 1, alignItems: 'center', gap: space.xs },
-  track: { height: 80, width: '100%', backgroundColor: color.muted, borderRadius: 6, justifyContent: 'flex-end', overflow: 'hidden' },
-  bar: { width: '100%', backgroundColor: color.accent, borderRadius: 6 },
-  input: { fontSize: font.body, color: color.text, backgroundColor: color.muted, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
+  seg: { flexDirection: 'row', backgroundColor: color.muted, borderRadius: 12, padding: 3, gap: 2 },
+  segBtn: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 9 },
+  segOn: { backgroundColor: color.accent },
+  segText: { fontSize: 13, fontWeight: '500', color: color.text2 },
 });

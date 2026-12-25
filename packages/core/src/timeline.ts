@@ -1,4 +1,5 @@
 import { addDays, localDay } from './dates';
+import { isLapsed } from './repeat';
 import type { SkipRecord, Task } from './types';
 
 /** Minutes since midnight. */
@@ -114,7 +115,7 @@ export function buildToday(tasks: Task[], skips: SkipRecord[], today: string): T
   const windowEnd = Math.min(24 * 60, Math.max(18 * 60, ...all.map((b) => Math.ceil(b.endMin / 60) * 60)));
 
   const plannedTaskIds = new Set(planned.map((b) => b.taskId));
-  const unscheduled = tasks.filter((t) => t.status !== 'done' && !t.parked && !t.startTime && (t.dueDate === null || t.dueDate <= today));
+  const unscheduled = tasks.filter((t) => t.status !== 'done' && !t.parked && !t.startTime && !isLapsed(t, today) && (t.dueDate === null || t.dueDate <= today));
   const dayIds = new Set<string>([...plannedTaskIds, ...unscheduled.map((t) => t.id), ...tasks.filter((t) => doneToday(t, today)).map((t) => t.id)]);
   return {
     planned, recorded, windowStart, windowEnd,

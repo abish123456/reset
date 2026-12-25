@@ -1,4 +1,5 @@
 import {
+  SHRINK_MIN,
   type AccountState, type SignInResult, type SignUpResult,
   allEntries, entriesFor, workKey, type Project, type TimeEntry, type WorkRun,
   activeSeries, stepGoal, stepTicks, billExpenseId, allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
@@ -44,6 +45,9 @@ interface NewTask {
   repeat?: RepeatChoice | null;
   /** 24-hour HH:MM. A task with a time gets reminders. */
   startTime?: string | null;
+  projectId?: string | null;
+  /** The smallest step that still counts. */
+  minimumVersion?: string | null;
 }
 
 interface Store {
@@ -172,6 +176,8 @@ interface Store {
   addProject(name: string, goal: string): Promise<void>;
   removeProject(id: string): Promise<void>;
   setTaskProject(taskId: string, projectId: string | null): Promise<void>;
+  /** The smallest step that still counts; empty removes it. */
+  setSmallestVersion(taskId: string, text: string): Promise<void>;
   /** Bills and renewals. */
   dues: Due[];
   /** Add one, or change the one with this id. */
@@ -765,7 +771,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const plan = planNotifications(tasks, planCtx, [...extras, ...pauseReminders(pauses, planCtx)]);
       setUpcoming(plan);
       const scheduled = deliverable ? plan : [];
-      await notify.applyPlan(scheduled, notifSettings.snoozeMin);
+      await notify.applyPlan(scheduled, notifSettings.snoozeMin, notifSettings.sound);
       await r.setSetting('notif.plan', scheduled);
     };
     chain.current = chain.current.then(run).catch(() => {});
@@ -910,7 +916,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setInbox(inboxRef.current);
         await r.setSetting('notif.inbox', inboxRef.current);
       }
-      // Only "confirm" records anything.
+      if (action === 'shrink') {
+        const t = item.taskId ? find(item.taskId) : undefined;
+        if (!t || t.status === 'done') return;
+        await persist({ ...t, status: 'progress', updatedAt: now.toISOString() });
+        // A session already running is left alone.
+        if (focusRun) return;
+        const run = startRun(t.minimumVersion ?? t.title, t.id, SHRINK_MIN, now);
+        await r.setSetting('focus.active', run);
+        setFocusRun(run);
+        return;
+      }
+      // Of the rest, only "confirm" records anything.
       if (action !== 'confirm') return;
       if (item.kind === 'water') await addWater();
       else if (item.kind === 'bedtime') await goToBed();
@@ -1152,15 +1169,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       missed: missedToday(tasks),
       scorecard: scorecard(tasks, skips, today),
       dayRecord,
-      async addTask({ title, big = false, essential = false, estimateMin = null, dueDate, repeat = null, startTime = null }) {
+      async addTask({ title, big = false, essential = false, estimateMin = null, dueDate, repeat = null, startTime = null, projectId = null, minimumVersion = null }) {
         const t = title.trim();
         if (!t) return;
         const now = new Date().toISOString();
         const due = dueDate === undefined ? today : dueDate;
         const first = repeat ? (due ?? today) : due;
         await persist({
-          id: Crypto.randomUUID(), title: t, projectId: null, status: 'pending', big, essential, estimateMin,
-          minimumVersion: null, dueDate: first, workedSec: 0, missed: false, doneMinimum: false, startTime, parked: false,
+          id: Crypto.randomUUID(), title: t, projectId, status: 'pending', big, essential, estimateMin,
+          minimumVersion: minimumVersion?.trim() || null, dueDate: first, workedSec: 0, missed: false, doneMinimum: false, startTime, parked: false,
           createdAt: now, completedAt: null, updatedAt: now,
           ...(repeat && first ? { repeat: ruleFor(repeat, first), seriesId: Crypto.randomUUID() } : {}),
         });
@@ -1232,6 +1249,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.setSetting('work.projects', next);
       },
       setTaskProject: (taskId, projectId) => apply(taskId, (t, now) => ({ ...t, projectId, updatedAt: now.toISOString() })),
+      setSmallestVersion: (taskId, text) => apply(taskId, (t, now) => ({ ...t, minimumVersion: text.trim() || null, updatedAt: now.toISOString() })),
       toggleDone: (id) => apply(id, (t, now) => (t.status === 'done' ? reopen(t, now) : complete(t, now))),
       startTask: (id) => apply(id, (t, now) => ({ ...t, status: 'progress', updatedAt: now.toISOString() })),
       async scheduleTask(id, startTime, durationMin) {
@@ -1352,7 +1370,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setPermission(await notify.requestPermission());
       },
       async sendTestNotification() {
-        const sent = await notify.sendTest();
+        const sent = await notify.sendTest(notifSettings.sound);
         if (!sent && notify.canScheduleOnDevice) {
           setPermission(await notify.getPermission());
           return 'denied';

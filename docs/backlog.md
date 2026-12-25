@@ -63,6 +63,12 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] M  Projects, each with an optional line on what it is for (not linked to the weekly goals)
 - [x] M  Time report on the Work timer screen: week bars, by project and task, earlier weeks, and a CSV export
 - [x] M  Attendance calendar, Leave pauses reminders (built in M1 as Office; streaks do not exist yet)
+- [x] M  Work screens matched to the prototype: one Work place with Tasks, Projects, Time and Attendance tabs; status and project filters, search, planned against actual time, a note per day and a list view. Browser-tested, NOT tried on a phone
+- [x] M  Other screens matched to the prototype: name in the greeting, recorded time on Day, focus time and a picked day in Daily Reset, "Routines kept" in Insights and Weekly Reset, Daily Reset in Settings, silent reminders switch, two columns on wide windows. Browser-tested; the silent switch needs a phone check
+- [x] S  Time report: month view, by week, with earlier months. Browser-tested
+- [x] S  "Shrink" on a task's follow-up and last nudge starts a 5-minute session. A phone shows three buttons at most: follow-up is Done, Shrink, Snooze; last nudge is Done, Shrink, Skip. Tried from the in-app list in the browser; the notification buttons themselves need a phone check
+- [ ] M  Streaks, and Fresh Start with targets that build back up (50%, 75%, 100%)
+- [ ] M  Sign in with Google (needs a Google Cloud setup)
 
 ## M5. Desktop
 - [x] M  Responsive desktop layout with sidebar (from 900 wide, a side menu replaces the bottom bar). Browser-tested at 1280x800; screens keep their back arrow

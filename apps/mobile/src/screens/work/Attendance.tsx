@@ -1,16 +1,14 @@
 import {
-  DAY_TYPES, dayLabel, dayType, daysLabel, durationLabel, earlyMin, isWorking, lateMin, monthDays, monthSummary, shiftMonth, weekdayOf, workedMin,
+  monthLabel, DAY_TYPES, dayLabel, dayType, daysLabel, durationLabel, earlyMin, isWorking, lateMin, monthDays, monthSummary, shiftMonth, weekdayOf, workedMin,
   type DayType, type OfficeDay,
 } from '@reset/core';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { TimePicker } from '../components/TimeStepper';
-import { BackButton, Button, Card, Icon, Overline, Pills, ScreenTitle } from '../components/ui';
-import { useStore } from '../data/store';
-import { color, font, radius, space } from '../theme';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { TimePicker } from '../../components/TimeStepper';
+import { Button, Card, Icon, Overline, Pills } from '../../components/ui';
+import { useStore } from '../../data/store';
+import { color, font, radius, space } from '../../theme';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
 const TINT: Record<DayType, { bg: string; fg: string }> = {
   office: { bg: color.accent, fg: '#fff' },
   wfh: { bg: color.okSoft, fg: color.ok },
@@ -44,11 +42,12 @@ function DayEditor({ day, onClose }: { day: string; onClose: () => void }) {
   const [inAt, setIn] = useState<string | null>(saved?.in ?? null);
   const [outAt, setOut] = useState<string | null>(saved?.out ?? null);
   const [breakMin, setBreak] = useState(saved?.breakMin ?? 0);
+  const [note, setNote] = useState(saved?.note ?? '');
   const working = picked === null || isWorking(picked);
   const save = async () => {
     // Times only belong to a day someone worked.
     const times = working ? { in: inAt, out: outAt, breakMin } : { in: null, out: null, breakMin: 0 };
-    await store.saveOfficeDay(day, { ...times, type: picked ?? (times.in || times.out ? 'office' : null) });
+    await store.saveOfficeDay(day, { ...times, note: note.trim(), type: picked ?? (times.in || times.out ? 'office' : null) });
     onClose();
   };
   const time = (label: string, value: string | null, fallback: string, onChange: (v: string | null) => void) => value === null
@@ -73,6 +72,7 @@ function DayEditor({ day, onClose }: { day: string; onClose: () => void }) {
         </>
       ) : null}
       {picked === 'leave' ? <Text style={s.small}>On a leave day all reminders rest and nothing counts as missed.</Text> : null}
+      <TextInput value={note} onChangeText={setNote} placeholder="Note (optional)" placeholderTextColor={color.text2} style={s.input} accessibilityLabel="Note for this day" />
       <Button label="Save day" onPress={save} />
       <Button kind="soft" label="Cancel" onPress={onClose} />
       {saved ? <Button kind="soft" icon="trash-2" label="Clear this day" onPress={async () => { await store.clearOfficeDay(day); onClose(); }} /> : null}
@@ -80,11 +80,13 @@ function DayEditor({ day, onClose }: { day: string; onClose: () => void }) {
   );
 }
 
-export function OfficeScreen({ onBack, onDetails }: { onBack: () => void; onDetails: () => void }) {
+/** Attendance and leave: today, the month as a calendar or a list, and the office hours. */
+export function Attendance({ onDetails }: { onDetails: () => void }) {
   const store = useStore();
   const d = store.details;
   const [month, setMonth] = useState(store.today.slice(0, 7));
   const [editing, setEditing] = useState<string | null>(null);
+  const [asList, setAsList] = useState(false);
   const record = store.officeLog[store.today];
   const type = dayType(store.today, record, d.officeDays, store.leaveDays);
   const sum = monthSummary(month, store.officeLog, d.officeDays, store.leaveDays, store.today, d.graceMin);
@@ -92,6 +94,11 @@ export function OfficeScreen({ onBack, onDetails }: { onBack: () => void; onDeta
   // Weeks start on Monday.
   const blanks = (weekdayOf(days[0]!) + 6) % 7;
   const open = (day: string) => setEditing(day);
+  // The list shows the days that say something: marked, timed, noted or on leave. Newest first.
+  const listed = days.filter((day) => {
+    const r = store.officeLog[day];
+    return r?.type || r?.in || r?.out || r?.note || store.leaveDays.includes(day);
+  }).reverse();
 
   const counts: Array<[string, string]> = [
     ['Days worked', String(sum.worked)],
@@ -107,16 +114,14 @@ export function OfficeScreen({ onBack, onDetails }: { onBack: () => void; onDeta
   ];
 
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
-      <BackButton onPress={onBack} />
-      <ScreenTitle overline="Work" title="Office" />
-
+    <>
       <Card>
         <Overline>{`Today · ${typeName(type)}`}</Overline>
         <Pills label="Today is" value={type} onChange={(v) => store.saveOfficeDay(store.today, { type: v })} options={DAY_TYPES.map((t) => ({ value: t.value, label: t.label }))} />
         {type === null || isWorking(type) ? (
           <>
             {dayLine(type, record, d.graceMin) ? <Text style={s.body} accessibilityLiveRegion="polite">{dayLine(type, record, d.graceMin)}</Text> : null}
+            {record?.note ? <Text style={s.small}>{record.note}</Text> : null}
             <View style={s.inOut}>
               <View style={{ flex: 1 }}><Button kind={record?.in ? 'soft' : 'primary'} icon="log-in" label={record?.in ? `In at ${record.in}` : 'In'} onPress={() => { if (!record?.in) void store.clockIn(); else open(store.today); }} /></View>
               <View style={{ flex: 1 }}><Button kind={record?.in && !record.out ? 'primary' : 'soft'} icon="log-out" label={record?.out ? `Out at ${record.out}` : 'Out'} onPress={() => { if (!record?.out) void store.clockOut(); else open(store.today); }} /></View>
@@ -136,6 +141,24 @@ export function OfficeScreen({ onBack, onDetails }: { onBack: () => void; onDeta
           <Text style={s.h2} accessibilityRole="header">{monthLabel(month)}</Text>
           <Pressable onPress={() => { setMonth(shiftMonth(month, 1)); setEditing(null); }} accessibilityRole="button" accessibilityLabel="Next month" style={s.arrow}><Icon name="chevron-right" size={20} /></Pressable>
         </View>
+        <Pills label="Show as" value={asList ? 'list' : 'calendar'} onChange={(v) => setAsList(v === 'list')} options={[{ value: 'calendar', label: 'Calendar' }, { value: 'list', label: 'List' }]} />
+        {asList ? (
+          listed.length === 0 ? <Text style={s.small}>Nothing marked in this month yet.</Text> : listed.map((day) => {
+            const r = store.officeLog[day];
+            const t = dayType(day, r, d.officeDays, store.leaveDays);
+            const line = [dayLine(t, r, d.graceMin), r?.note].filter(Boolean).join(' · ');
+            return (
+              <Pressable key={day} onPress={() => open(day)} accessibilityRole="button" accessibilityLabel={`${day}: ${typeName(t)}${line ? `, ${line}` : ''}`} style={s.listRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.body}>{dayLabel(day, store.today)}</Text>
+                  {line ? <Text style={s.small}>{line}</Text> : null}
+                </View>
+                <View style={[s.tag, t ? { backgroundColor: TINT[t].bg } : null]}><Text style={[s.small, t ? { color: TINT[t].fg } : null]}>{typeName(t)}</Text></View>
+              </Pressable>
+            );
+          })
+        ) : (
+        <>
         <View style={s.grid}>
           {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w) => <Text key={w} style={[s.cell, s.weekday]}>{w}</Text>)}
           {Array.from({ length: blanks }, (_, i) => <View key={`b${i}`} style={s.cell} />)}
@@ -158,6 +181,8 @@ export function OfficeScreen({ onBack, onDetails }: { onBack: () => void; onDeta
           })}
         </View>
         <Text style={s.small}>O office · H home · ½ half day · L leave · Ho holiday · W week off. A dot means late or left early. Tap a day to change it.</Text>
+        </>
+        )}
       </Card>
 
       <Card style={{ gap: space.sm }}>
@@ -187,13 +212,14 @@ export function OfficeScreen({ onBack, onDetails }: { onBack: () => void; onDeta
         {d.officeReminder && !d.officeStart ? <Text style={s.small}>Set office hours first.</Text> : null}
         {d.officeReminder && !store.notifSettings.enabled ? <Text style={s.small}>Notifications are off, so these will not arrive.</Text> : null}
       </Card>
-    </ScrollView>
+    </>
   );
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.bg },
-  content: { padding: space.lg, paddingTop: space.md, gap: space.md, paddingBottom: 40, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  input: { fontSize: font.body, color: color.text, backgroundColor: color.muted, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44, borderTopWidth: 1, borderTopColor: color.border, paddingVertical: space.xs },
+  tag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: color.muted },
   body: { fontSize: font.body, color: color.text },
   small: { fontSize: font.small, color: color.text2 },
   warn: { fontSize: font.small, color: '#7A5410' },

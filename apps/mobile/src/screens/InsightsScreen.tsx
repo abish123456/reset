@@ -1,10 +1,12 @@
 import {
+  habitsKept,
   PATTERN_DAYS, addDays, areaSummaries, blockerTip, buildInsights, focusLabel, inr, modeLabel, monthDetail, oneThing, periodDelta, readLog,
   type AreaId, type InsightPeriod,
 } from '@reset/core';
 import type { DayRecord } from '@reset/core';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { Button, Card, Chip, Icon, Overline, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
@@ -48,6 +50,7 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
   const [period, setPeriod] = useState<InsightPeriod>(7);
   const [records, setRecords] = useState<DayRecord[] | null>(null);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const width = useContentWidth();
 
   useEffect(() => {
     let alive = true;
@@ -74,12 +77,18 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
     store.expenses.filter((e) => e.day >= data.start && e.day <= data.end).reduce<Record<string, number>>((sum, e) => ({ ...sum, [e.category]: (sum[e.category] ?? 0) + e.amount }), {}),
   ).sort((a, b) => b[1] - a[1]);
 
+  // Repeating tasks: how often they were done out of how often they were due.
+  const kept = habitsKept(store.tasks, data.start, data.end, store.today, store.leaveDays);
+  const keptBefore = habitsKept(store.tasks, addDays(data.start, -period), addDays(data.start, -1), store.today, store.leaveDays);
+  const pct = (k: { done: number; due: number }) => Math.round((k.done / k.due) * 100);
+  const keptChange = kept.due && keptBefore.due ? pct(kept) - pct(keptBefore) : null;
+
   const top = data.skipReasons[0];
   const maxSkip = top?.count ?? 1;
   const dayWord = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={[s.content, width]}>
       <ScreenTitle overline="Patterns, not verdicts" title="Insights" />
 
       <View style={s.seg} accessibilityRole="tablist">
@@ -93,6 +102,7 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
 
       <View style={s.grid}>
         <Metric label="Tasks done" value={String(data.tasksDone.total)} values={data.tasksDone.perDay} delta={periodDelta(data.tasksDone.total, data.tasksDone.prev, period)} up={data.tasksDone.total > data.tasksDone.prev} />
+        {kept.due ? <Metric label="Routines kept" value={`${pct(kept)}%`} detail={`${kept.done} of ${kept.due} done`} delta={keptChange === null ? null : keptChange === 0 ? 'steady' : `${keptChange > 0 ? '+' : ''}${keptChange} pts`} up={(keptChange ?? 0) > 0} /> : null}
         {store.modules.focus ? <Metric label="Focus time" value={focusLabel(data.focusMin.total)} values={data.focusMin.perDay} delta={periodDelta(data.focusMin.total, data.focusMin.prev, period, focusLabel)} up={data.focusMin.total > data.focusMin.prev} /> : null}
         {store.modules.money ? <Metric label="Spent" value={inr(data.spent.total)} values={data.spent.perDay} delta={periodDelta(data.spent.total, data.spent.prev, period, inr)} /> : null}
         <Metric label="Days closed" value={`${data.closedDays} of ${period}`} delta={data.closedDays === 0 ? 'Daily Reset closes a day' : null} />
@@ -114,6 +124,8 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
         </Card>
       ) : null}
 
+      <Columns
+        main={<>
       {month && store.modules.office && month.attendance ? (
         <Card style={{ gap: space.sm }}>
           <Text style={s.strong}>Attendance and leave</Text>
@@ -170,6 +182,8 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
         {top && data.skipTotal >= 5 ? <Text style={s.small}>{blockerTip(top.reason)}</Text> : null}
       </Card>
 
+        </>}
+        side={<>
       <View style={{ gap: space.sm }}>
         <Overline>Patterns</Overline>
         {data.patterns.length === 0 ? (
@@ -199,6 +213,8 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
       </View>
 
       <Button label="Start Weekly Reset" icon="flag" onPress={onWeekly} />
+        </>}
+      />
     </ScrollView>
   );
 }

@@ -98,3 +98,24 @@ export function habitRecord(tasks: Task[], task: Task, today: string, leaveDays:
   }
   return { done, due };
 }
+
+/** All habits together over some days: how often they were done out of how often they were due. */
+export function habitsKept(tasks: Task[], from: string, to: string, today: string, leaveDays: string[] = []): { done: number; due: number } {
+  const series = new Map<string, Task[]>();
+  for (const t of tasks) if (t.seriesId) series.set(t.seriesId, [...(series.get(t.seriesId) ?? []), t]);
+  let done = 0;
+  let due = 0;
+  for (const members of series.values()) {
+    const rule = members.reduce((a, b) => ((a.dueDate ?? '') >= (b.dueDate ?? '') ? a : b)).repeat;
+    const start = members.reduce((min, t) => {
+      const day = t.dueDate ?? localDay(new Date(t.createdAt));
+      return day < min ? day : min;
+    }, '9999-12-31');
+    for (let day = from > start ? from : start; day <= to && day <= today; day = addDays(day, 1)) {
+      if (members.some((t) => t.status === 'done' && t.dueDate === day)) { done++; due++; }
+      // Today still has time left, and leave days never count against anyone.
+      else if (day < today && rule && repeatsOn(rule, day) && !leaveDays.includes(day)) due++;
+    }
+  }
+  return { done, due };
+}

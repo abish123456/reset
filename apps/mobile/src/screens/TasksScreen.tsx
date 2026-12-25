@@ -1,6 +1,7 @@
 import { daysBetween, focusLabel, habitRecord, parseQuickAdd, repeatLabel, type Task, type TaskView } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { Button, Card, Chip, Icon, Overline } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
@@ -33,11 +34,12 @@ function meta(t: Task, today: string, project?: string): string {
   return parts.join(' · ');
 }
 
-export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { initialView?: TaskView; onBack: () => void; onWhy: (id: string) => void; onMenu: (id: string) => void }) {
+export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu, onReset }: { initialView?: TaskView; onBack: () => void; onWhy: (id: string) => void; onMenu: (id: string) => void; onReset: () => void }) {
   const store = useStore();
   const [view, setView] = useState<TaskView>(initialView);
   const [text, setText] = useState('');
   const [showAll, setShowAll] = useState(false);
+  const width = useContentWidth();
   // Bad Day Mode narrows Today to essentials. Nothing is hidden for good: "Show everything" brings it back.
   const narrow = store.badDay && !showAll;
   const lists = narrow ? { ...store.lists, today: store.lists.today.filter((t) => t.essential) } : store.lists;
@@ -60,7 +62,7 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
   };
 
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={s.page} contentContainerStyle={[s.content, width]} keyboardShouldPersistTaps="handled">
       <View style={s.head}>
         <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Home" style={s.back}><Icon name="chevron-left" size={24} /></Pressable>
         <View style={{ flex: 1 }}>
@@ -87,6 +89,8 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
         </Card>
       ) : null}
 
+      <Columns
+        main={<>
       <View style={s.seg} accessibilityRole="tablist">
         {VIEWS.map((v) => (
           <Pressable key={v.key} onPress={() => setView(v.key)} style={[s.segBtn, view === v.key && s.segOn]} accessibilityRole="tab" accessibilityState={{ selected: view === v.key }}>
@@ -127,11 +131,28 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu }: { 
         )}
       </Card>
 
+        </>}
+        side={<>
+      {width.maxWidth > 720 ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={s.cardTitle}>At a glance</Text>
+          {VIEWS.map((v) => (
+            <View key={v.key} style={s.kv}>
+              <Text style={s.small}>{v.label}</Text>
+              <Text style={s.rowText}>{lists[v.key].length}</Text>
+            </View>
+          ))}
+          <Text style={s.small}>Daily Reset at 21:00 helps you move what is left.</Text>
+          <Button kind="soft" label="Start Daily Reset" onPress={onReset} />
+        </Card>
+      ) : null}
       {store.top ? (
         <Text style={s.small}>
           Most common reason so far: {store.top.reason} ({store.top.count} of {store.top.total}). A pattern, not a cause.
         </Text>
       ) : null}
+        </>}
+      />
     </ScrollView>
   );
 }
@@ -156,6 +177,8 @@ const s = StyleSheet.create({
   rowText: { fontSize: font.body, color: color.text },
   done: { color: color.text2, textDecorationLine: 'line-through' },
   small: { fontSize: font.small, color: color.text2 },
+  cardTitle: { fontSize: font.h2, fontWeight: '600', color: color.text },
+  kv: { flexDirection: 'row', justifyContent: 'space-between' },
   warnTitle: { fontWeight: '600', color: '#7A5410' },
   warnSub: { color: '#7A5410', fontSize: font.small },
   why: { fontSize: font.small, color: color.text, textDecorationLine: 'underline', fontWeight: '500' },

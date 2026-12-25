@@ -1,22 +1,28 @@
-import { parseQuickAdd, REPEAT_CHOICES, volumeLabel, type QuickAddKind, type RepeatChoice } from '@reset/core';
+import { addDays, parseQuickAdd, REPEAT_CHOICES, volumeLabel, weekStart, type QuickAddKind, type RepeatChoice } from '@reset/core';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 import { RepeatPicker } from './RepeatPicker';
-import { Button, Chip, Icon, Overline, type IconName } from './ui';
+import { Button, Chip, Icon, Overline, Pills, type IconName } from './ui';
 import { TimeStepper } from './TimeStepper';
 
 const LABEL = { expense: 'Looks like an expense', task: 'Looks like a task', water: 'Looks like water', activity: 'Log an activity', reading: 'Log reading', note: 'Save to inbox' } as const;
 
-/** What can be saved today. Activities and reading arrive later. */
+/** A note, a reading or an activity is kept with the parked thoughts, on the Focus screen. */
+const KEPT: Partial<Record<QuickAddKind, string>> = { note: '', reading: 'Reading: ', activity: 'Activity: ' };
+const PLANNED = [0, 5, 15, 25, 45, 90];
+
 const TYPES: Array<{ kind: QuickAddKind; icon: IconName; label: string }> = [
   { kind: 'task', icon: 'check-circle', label: 'Task' },
   { kind: 'water', icon: 'droplet', label: 'Water' },
   { kind: 'expense', icon: 'credit-card', label: 'Expense' },
+  { kind: 'activity', icon: 'activity', label: 'Activity' },
+  { kind: 'reading', icon: 'book-open', label: 'Reading' },
+  { kind: 'note', icon: 'edit-3', label: 'Note' },
 ];
 
-export function QuickAddSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function QuickAddSheet({ visible, projectId = null, onClose }: { visible: boolean; /** The project a new task starts in. */ projectId?: string | null; onClose: () => void }) {
   const store = useStore();
   const { height } = useWindowDimensions();
   const [text, setText] = useState('');
@@ -26,20 +32,44 @@ export function QuickAddSheet({ visible, onClose }: { visible: boolean; onClose:
   /** Undefined until tapped, so what was typed ("every day") decides. */
   const [picked, setPicked] = useState<RepeatChoice | null | undefined>(undefined);
   const [time, setTime] = useState<string | null>(null);
+  // Undefined until tapped, so the screen it was opened from and the typed words decide.
+  const [project, setProject] = useState<string | undefined>(undefined);
+  const [planned, setPlanned] = useState<number | undefined>(undefined);
+  const [due, setDue] = useState<string | undefined>(undefined);
+  const [smallest, setSmallest] = useState('');
   const parsed = parseQuickAdd(text, forced, store.today);
   const repeat = picked === undefined ? parsed.repeat : picked;
   const drinkMl = parsed.ml ?? parsed.glasses * store.waterSettings.cupMl;
-  const canSave = parsed.kind === 'task' ? !!parsed.title : parsed.kind === 'water' ? true : parsed.kind === 'expense' ? !!parsed.expense : false;
+  const kept = KEPT[parsed.kind];
+  const canSave = parsed.kind === 'task' ? !!parsed.title : parsed.kind === 'water' ? true : parsed.kind === 'expense' ? !!parsed.expense : !!text.trim();
+  const work = store.modules.work;
+  const chosen = project ?? projectId ?? '';
+  const inProject = store.projects.find((p) => p.id === chosen);
+  const estimate = planned === undefined ? parsed.estimateMin : planned || null;
+  const tomorrow = addDays(store.today, 1);
+  const weekEnd = addDays(weekStart(store.today), 6);
+  const day = due ?? parsed.dueDate ?? store.today;
+  const whens = [{ value: store.today, label: 'Today' }, { value: tomorrow, label: 'Tomorrow' }, ...(weekEnd > tomorrow ? [{ value: weekEnd, label: 'This week' }] : [])];
+  const dueLabel = due ? whens.find((w) => w.value === due)?.label : parsed.dueLabel;
 
-  const close = () => { setText(''); setForced(undefined); setBig(false); setEssential(false); setPicked(undefined); setTime(null); onClose(); };
+  const close = () => {
+    setText(''); setForced(undefined); setBig(false); setEssential(false); setPicked(undefined); setTime(null);
+    setProject(undefined); setPlanned(undefined); setDue(undefined); setSmallest(''); onClose();
+  };
   const save = async () => {
     if (!canSave) return;
     if (parsed.kind === 'water') await store.addWater(drinkMl);
     else if (parsed.kind === 'expense' && parsed.expense) await store.addExpense(parsed.expense);
-    else if (parsed.kind === 'task') await store.addTask({ title: parsed.title, big, essential, estimateMin: parsed.estimateMin, dueDate: parsed.dueDate ?? store.today, repeat, startTime: repeat ? time : null });
+    else if (parsed.kind === 'task') {
+      await store.addTask({
+        title: parsed.title, big, essential, estimateMin: estimate, dueDate: day, repeat, startTime: repeat ? time : null,
+        projectId: inProject?.id ?? null, minimumVersion: smallest,
+      });
+    } else if (kept !== undefined) await store.parkThought(kept + text.trim());
     close();
   };
-  const saveLabel = parsed.kind === 'water' ? `Add ${volumeLabel(drinkMl)}` : !text.trim() ? 'Save' : parsed.kind === 'expense' ? 'Save expense' : 'Save task';
+  const saveLabel = parsed.kind === 'water' ? `Add ${volumeLabel(drinkMl)}` : !text.trim() ? 'Save' : parsed.kind === 'expense' ? 'Save expense'
+    : parsed.kind === 'task' ? 'Save task' : `Save ${parsed.kind}`;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
@@ -63,12 +93,13 @@ export function QuickAddSheet({ visible, onClose }: { visible: boolean; onClose:
               <View style={s.chips}>
                 {parsed.kind === 'task' ? (
                   <>
-                    <Chip label={parsed.dueLabel ?? 'Today'} />
+                    <Chip label={dueLabel ?? 'Today'} />
                     {repeat ? <Chip tone="ok" label={REPEAT_CHOICES.find((c) => c.key === repeat)!.label} /> : null}
-                    {parsed.estimateMin ? <Chip label={`${parsed.estimateMin} min`} /> : null}
-                    <Chip label="Inbox" />
+                    {estimate ? <Chip label={`${estimate} min`} /> : null}
+                    <Chip label={inProject?.name ?? 'Inbox'} />
                   </>
                 ) : null}
+                {kept !== undefined ? <Chip label="Kept with your parked thoughts" /> : null}
                 {parsed.kind === 'water' ? <Chip tone="ok" label={volumeLabel(drinkMl)} /> : null}
                 {parsed.kind === 'expense' && parsed.expense ? <><Chip tone="ok" label={`₹${parsed.expense.amount}`} /><Chip label={parsed.expense.category} /><Chip label={parsed.expense.pay} /></> : null}
               </View>
@@ -89,6 +120,28 @@ export function QuickAddSheet({ visible, onClose }: { visible: boolean; onClose:
 
           {parsed.kind === 'task' ? (
             <>
+              {work ? (
+                <>
+                  {store.projects.length ? (
+                    <View style={{ gap: space.sm }}>
+                      <Overline>Project</Overline>
+                      <Pills label="Project" value={inProject?.id ?? ''} onChange={setProject} options={[...store.projects.map((p) => ({ value: p.id, label: p.name })), { value: '', label: 'Inbox' }]} />
+                    </View>
+                  ) : null}
+                  <View style={{ gap: space.sm }}>
+                    <Overline>Planned time</Overline>
+                    <Pills label="Planned time" value={estimate ?? 0} onChange={setPlanned} options={PLANNED.map((m) => ({ value: m, label: m ? `${m} min` : 'None' }))} />
+                  </View>
+                  <View style={{ gap: space.sm }}>
+                    <Overline>When</Overline>
+                    <Pills label="When" value={day} onChange={setDue} options={whens} />
+                  </View>
+                </>
+              ) : null}
+              <View style={{ gap: space.sm }}>
+                <Overline>Smallest version (optional)</Overline>
+                <TextInput value={smallest} onChangeText={setSmallest} placeholder="The smallest step that still counts" placeholderTextColor={color.text2} style={s.small} accessibilityLabel="Smallest version" />
+              </View>
               <RepeatPicker value={repeat} onChange={setPicked} />
               {repeat ? (
                 <>
@@ -132,8 +185,9 @@ const s = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   note: { fontSize: font.small, color: color.text2 },
   body: { fontSize: font.body, color: color.text },
-  types: { flexDirection: 'row', gap: 8 },
-  type: { flex: 1, minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.muted },
+  small: { fontSize: font.body, color: color.text, backgroundColor: color.bg, borderRadius: radius.md, borderWidth: 1, borderColor: color.border, paddingHorizontal: 12, paddingVertical: 10, minHeight: 44 },
+  types: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  type: { flexGrow: 1, flexBasis: '30%', minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.muted },
   typeOn: { backgroundColor: color.accent },
   typeText: { fontSize: 13, fontWeight: '600', color: color.text },
 });

@@ -31,6 +31,7 @@ export const requestPermission = getPermission;
 /** A reminder older than this is left to the inbox, for when the computer was asleep. */
 const LATE_MS = 60 * 60_000;
 let pending: PlannedNotification[] = [];
+let silent = false;
 const shown = new Set<string>();
 let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -41,20 +42,21 @@ function showDue() {
     const id = `${p.key}@${p.at}`;
     if (at > now || shown.has(id)) continue;
     shown.add(id);
-    if (now - at < LATE_MS) new Notification(p.title, { body: p.body });
+    if (now - at < LATE_MS) new Notification(p.title, { body: p.body, silent });
   }
 }
 
-export async function applyPlan(plan: PlannedNotification[], _snoozeMin: number): Promise<void> {
+export async function applyPlan(plan: PlannedNotification[], _snoozeMin: number, sound: boolean): Promise<void> {
   if (!onComputer) return;
+  silent = !sound;
   showDue(); // the ones whose time came since the last look, which the new plan no longer holds
   pending = plan;
   timer ??= setInterval(showDue, 15_000);
 }
 
-export async function sendTest(): Promise<boolean> {
+export async function sendTest(sound: boolean): Promise<boolean> {
   if ((await getPermission()) !== 'granted') return false;
-  new Notification('RE:SET test', { body: 'This is how a reminder looks. Nothing to do.' });
+  new Notification('RE:SET test', { body: 'This is how a reminder looks. Nothing to do.', silent: !sound });
   return true;
 }
 export function onResponse(_handler: (r: NotifResponse) => void | Promise<void>): () => void {

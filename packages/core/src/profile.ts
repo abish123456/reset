@@ -8,6 +8,8 @@ export const DEFAULT_OFFICE_DAYS = [1, 2, 3, 4, 5];
 
 /** Weight lives with the water settings and wake times with the sleep settings; these are the rest. */
 export interface ProfileDetails {
+  /** What to call the person. Empty leaves the greeting plain. */
+  name: string;
   heightCm: number | null;
   town: string;
   /** Weekdays, 0 is Sunday. */
@@ -21,7 +23,7 @@ export interface ProfileDetails {
   officeReminder: boolean;
 }
 
-export const DEFAULT_PROFILE_DETAILS: ProfileDetails = { heightCm: null, town: '', officeDays: DEFAULT_OFFICE_DAYS, officeStart: null, officeEnd: null, graceMin: 10, officeReminder: false };
+export const DEFAULT_PROFILE_DETAILS: ProfileDetails = { name: '', heightCm: null, town: '', officeDays: DEFAULT_OFFICE_DAYS, officeStart: null, officeEnd: null, graceMin: 10, officeReminder: false };
 
 export const mergeProfileDetails = (saved: Partial<ProfileDetails> | null | undefined): ProfileDetails => ({ ...DEFAULT_PROFILE_DETAILS, ...(saved ?? {}) });
 

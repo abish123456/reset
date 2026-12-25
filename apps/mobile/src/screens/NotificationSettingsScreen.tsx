@@ -1,5 +1,6 @@
 import { SNOOZE_CHOICES, addDays, type NotificationSettings } from '@reset/core';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { Button, Card, Icon, Pills, ScreenTitle, type IconName } from '../components/ui';
 import { TimeStepper } from '../components/TimeStepper';
 import { canScheduleOnDevice, onComputer } from '../data/notify';
@@ -22,6 +23,7 @@ function Row({ icon, title, sub, value, onChange, disabled }: { icon: IconName; 
 
 export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
   const store = useStore();
+  const width = useContentWidth();
   const s = store.notifSettings;
   const set = (p: Partial<NotificationSettings>) => store.setNotifSettings(p);
   const [testNote, setTestNote] = useState<string | null>(null);
@@ -41,10 +43,12 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <ScrollView style={st.page} contentContainerStyle={st.content}>
+    <ScrollView style={st.page} contentContainerStyle={[st.content, width]}>
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back" style={st.back} hitSlop={8}><Icon name="chevron-left" size={22} /></Pressable>
       <ScreenTitle overline="Reminders and rituals" title="Notification settings" />
 
+      <Columns
+        main={<>
       <Card style={{ gap: space.sm }}>
         <View style={st.row}>
           <View style={st.iconBox}><Icon name="bell" size={18} /></View>
@@ -85,6 +89,8 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
         <Text style={st.small}>Used by the Snooze button on a notification. Water and sleep reminders are set on their own screens, opened from Home.</Text>
       </Card>
 
+        </>}
+        side={<>
       <Card style={{ gap: space.md, opacity: off || !s.reminders ? 0.5 : 1 }}>
         <View style={st.rowBetween}>
           <Text style={st.h3p}>Reminder ladder</Text>
@@ -92,7 +98,7 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
         </View>
         <Text style={st.small}>Neutral wording, never guilt. Each activity gets at most {s.escalation ? s.maxPerActivity : 1} notification{(s.escalation ? s.maxPerActivity : 1) > 1 ? 's' : ''}.</Text>
         <View style={{ gap: space.md, opacity: s.escalation ? 1 : 0.45 }}>
-          {[['1', 'Reminder', 'At the planned time'], ['2', 'Follow-up', '+10 min · Done, Snooze, Skip'], ['3', 'Last nudge', '+30 min · even a 2-minute version counts'], ['·', 'Marked missed', 'Quietly, with a one-tap “why?” for your review']].map(([n, t, d]) => (
+          {[['1', 'Reminder', 'At the planned time'], ['2', 'Follow-up', '+10 min · Done, Shrink, Snooze'], ['3', 'Last nudge', '+30 min · Done, Shrink, Skip'], ['·', 'Marked missed', 'Quietly, with a one-tap “why?” for your review']].map(([n, t, d]) => (
             <View key={t} style={st.step}>
               <View style={[st.num, n === '·' && { backgroundColor: color.muted }]}><Text style={[st.numText, n === '·' && { color: color.text2 }]}>{n}</Text></View>
               <View style={{ flex: 1 }}><Text style={[st.body, { fontWeight: '600' }]}>{t}</Text><Text style={st.small}>{d}</Text></View>
@@ -121,6 +127,7 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
           </View>
         ) : null}
         <Row icon="clock" title="Hold during focus" sub="Reminders wait until your session ends" value={s.holdDuringFocus} onChange={(v) => set({ holdDuringFocus: v })} />
+        <Row icon="volume-2" title="Sound and vibration" sub="Off: reminders arrive silently. Alarms still ring" value={s.sound} onChange={(v) => set({ sound: v })} />
       </Card>
 
       <Card style={{ padding: 0, gap: 0 }}>
@@ -133,6 +140,8 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
         <Icon name="heart" size={18} />
         <Text style={[st.small, { flex: 1 }]}>In Bad Day Mode only essential tasks remind you.</Text>
       </Card>
+        </>}
+      />
     </ScrollView>
   );
 }

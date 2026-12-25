@@ -1,6 +1,7 @@
 import { FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, workWeek, dueLine, needsAttention, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { Noticed } from '../components/Noticed';
 import { RunningWork } from '../components/RunningWork';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
@@ -21,6 +22,8 @@ function dueText(t: Task, today: string): string {
 export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice, onTravel, onWork, onDue }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onTravel: () => void; onWork: () => void; onDue: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
   const store = useStore();
   const now = new Date();
+  const width = useContentWidth();
+  const wide = width.maxWidth > 720;
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
   const doneBig = big.filter((t) => t.status === 'done').length;
   const hero = store.whatNow;
@@ -64,11 +67,40 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
     </Pressable>
   );
 
+  const big3 = (
+    <>
+      <View style={s.rowBetween}>
+        <Text style={s.h2} accessibilityRole="header">{store.badDay ? 'Essentials' : "Today's Big 3"}</Text>
+        {big.length ? <Text style={s.small}>{doneBig} of {big.length} done</Text> : null}
+      </View>
+      <Card style={{ paddingVertical: space.sm }}>
+        {big.length ? (
+          big.map(tick)
+        ) : (
+          <View style={{ padding: space.md, gap: space.sm }}>
+            <Text style={s.rowText}>{store.badDay ? 'Only essentials show here. Mark a task essential from the Tasks screen.' : 'Pick up to three things that matter today.'}</Text>
+            {!store.badDay ? <Button kind="soft" label="Add one" onPress={onAdd} /> : null}
+          </View>
+        )}
+        {habits.length ? (
+          <>
+            <Text style={[s.small, { paddingTop: space.sm }]}>Habits today</Text>
+            {habits.map(tick)}
+          </>
+        ) : null}
+        <Pressable onPress={onOpenTasks} accessibilityRole="button" accessibilityLabel="See all tasks" style={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>
+          <Text style={s.link}>See all tasks</Text>
+        </Pressable>
+      </Card>
+
+    </>
+  );
+
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
+    <ScrollView style={s.page} contentContainerStyle={[s.content, width]}>
       <ScreenTitle
         overline={longDate(now)}
-        title={`${greeting(now.getHours())}`}
+        title={store.details.name ? `${greeting(now.getHours())}, ${store.details.name}` : greeting(now.getHours())}
         right={
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             <Pressable onPress={onNotifications} accessibilityRole="button" accessibilityLabel={store.unread ? `Notifications, ${store.unread} unread` : 'Notifications'} style={s.bell}>
@@ -82,6 +114,8 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         }
       />
 
+      <Columns
+        main={<>
       <View style={s.hero}>
         <Overline light>{closing ? 'Close the day' : store.badDay ? 'Bad Day Mode' : 'What now'}</Overline>
         {closing ? (
@@ -119,7 +153,10 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
       <Noticed />
 
       {show.work ? <RunningWork /> : null}
+      {wide ? big3 : null}
 
+        </>}
+        side={<>
       {store.weather && store.weather.day === store.today ? (
         <Text style={s.small} accessibilityLabel={`Weather in ${store.weather.town}`}>
           {store.weather.town} · {store.weather.temp}°C, up to {store.weather.maxTemp}°C{rain !== null ? ` · rain likely (${rain}%)` : ''} · Weather by Open-Meteo
@@ -235,30 +272,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
-      <View style={s.rowBetween}>
-        <Text style={s.h2} accessibilityRole="header">{store.badDay ? 'Essentials' : "Today's Big 3"}</Text>
-        {big.length ? <Text style={s.small}>{doneBig} of {big.length} done</Text> : null}
-      </View>
-      <Card style={{ paddingVertical: space.sm }}>
-        {big.length ? (
-          big.map(tick)
-        ) : (
-          <View style={{ padding: space.md, gap: space.sm }}>
-            <Text style={s.rowText}>{store.badDay ? 'Only essentials show here. Mark a task essential from the Tasks screen.' : 'Pick up to three things that matter today.'}</Text>
-            {!store.badDay ? <Button kind="soft" label="Add one" onPress={onAdd} /> : null}
-          </View>
-        )}
-        {habits.length ? (
-          <>
-            <Text style={[s.small, { paddingTop: space.sm }]}>Habits today</Text>
-            {habits.map(tick)}
-          </>
-        ) : null}
-        <Pressable onPress={onOpenTasks} accessibilityRole="button" accessibilityLabel="See all tasks" style={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>
-          <Text style={s.link}>See all tasks</Text>
-        </Pressable>
-      </Card>
-
+      {wide ? null : big3}
       {!store.badDay && store.missed.length > 0 ? (
         <Card tone="warn">
           <View style={s.row}>
@@ -330,6 +344,8 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </View>
         <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent }} accessibilityLabel="Bad Day Mode" />
       </Card>
+        </>}
+      />
     </ScrollView>
   );
 }

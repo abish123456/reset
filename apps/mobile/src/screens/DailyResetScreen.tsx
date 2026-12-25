@@ -1,11 +1,12 @@
-import { LATER_DAYS, LEFTOVER_CHOICES, durationLabel, inr, leftovers, localDay, sleptMin, travelTotals, workedMin, suggestPriorities, volumeLabel, type LeftoverChoice } from '@reset/core';
+import { FOCUS_GOAL_MIN, LATER_DAYS, LEFTOVER_CHOICES, addDays, durationLabel, inr, leftovers, localDay, sleptMin, travelTotals, workedMin, suggestPriorities, volumeLabel, type LeftoverChoice } from '@reset/core';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { DatePicker } from '../components/DatePicker';
 import { Button, Card, Icon, Overline } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
-const CHOICE_LABEL: Record<LeftoverChoice, string> = { tomorrow: 'Tomorrow', later: `In ${LATER_DAYS} days`, park: 'Park', drop: 'Drop' };
+const CHOICE_LABEL: Record<LeftoverChoice, string> = { tomorrow: 'Tomorrow', later: 'Pick a day', park: 'Park', drop: 'Drop' };
 type Energy = 1 | 2 | 3 | 4 | 5;
 
 /** The evening ritual: how today went, where the leftovers go, then tomorrow's Big 3. About two minutes. */
@@ -13,6 +14,7 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
   const store = useStore();
   const [step, setStep] = useState<1 | 2>(1);
   const [choices, setChoices] = useState<Record<string, LeftoverChoice>>({});
+  const [dates, setDates] = useState<Record<string, string>>({});
   const [win, setWin] = useState('');
   const [energy, setEnergy] = useState<Energy | null>(null);
   const [priorities, setPriorities] = useState<string[]>(['', '', '']);
@@ -35,7 +37,7 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
   const finish = async () => {
     if (saving) return;
     setSaving(true);
-    try { await store.closeDay({ choices, win, energy, priorities }); } finally { setSaving(false); }
+    try { await store.closeDay({ choices, dates, win, energy, priorities }); } finally { setSaving(false); }
   };
   const firstMove = priorities[0]?.trim()
     ? (store.tasks.find((t) => t.title.trim().toLowerCase() === priorities[0]!.trim().toLowerCase())?.minimumVersion ?? `${priorities[0]!.trim()} (5 min)`)
@@ -71,6 +73,12 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
               <View style={s.rowBetween}>
                 <Text style={s.sub}>Water</Text>
                 <Text style={s.value}>{volumeLabel(store.waterMl)} of {volumeLabel(store.waterTarget.ml)}</Text>
+              </View>
+            ) : null}
+            {store.modules.focus ? (
+              <View style={s.rowBetween}>
+                <Text style={s.sub}>Focus time</Text>
+                <Text style={s.value}>{store.focusToday} of {FOCUS_GOAL_MIN} min</Text>
               </View>
             ) : null}
             {store.steps.steps ? (
@@ -118,6 +126,9 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
                     </Pressable>
                   ))}
                 </View>
+                {pick === 'later' ? (
+                  <DatePicker value={dates[t.id] ?? addDays(store.today, LATER_DAYS)} today={store.today} onChange={(day) => { if (day > store.today) setDates((m) => ({ ...m, [t.id]: day })); }} />
+                ) : null}
                 {pick === 'drop' ? <Text style={s.hint}>Dropped tasks leave your lists.</Text> : null}
               </Card>
             );

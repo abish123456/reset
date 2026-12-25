@@ -1,4 +1,4 @@
-import { answeredId, confirmLabel, type Answer, type NotifKind, type PlannedNotification } from '@reset/core';
+import { answeredId, confirmLabel, notificationButtons, type Answer, type NotifKind, type PlannedNotification } from '@reset/core';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 import ringer, { type RingAlarm } from '../../modules/reset-alarm';
@@ -31,9 +31,10 @@ export const openFullScreenSettings = (): void => ringer?.openFullScreenSettings
 // A channel's importance and sound cannot be changed once it exists, so a different one needs a new name.
 const CHANNEL = 'reminders-popup';
 const ALARM_CHANNEL = 'alarms';
+const QUIET_CHANNEL = 'reminders-quiet';
 const isAlarm = (kind: NotifKind) => kind === 'alarm' || kind === 'wake' || kind === 'leave';
 
-/** The kinds that get Confirm, Snooze and Skip buttons. */
+/** The kinds that get buttons. */
 const BUTTONS: NotifKind[] = ['reminder', 'follow-up', 'last-nudge', 'water', 'bedtime', 'wake', 'alarm', 'office-in', 'office-out', 'leave'];
 
 let ready: Promise<void> | null = null;
@@ -48,6 +49,7 @@ function setup(): Promise<void> {
     });
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Reminders', importance: Notifications.AndroidImportance.HIGH });
+      await Notifications.setNotificationChannelAsync(QUIET_CHANNEL, { name: 'Silent reminders', importance: Notifications.AndroidImportance.HIGH, sound: null, enableVibrate: false });
       await Notifications.setNotificationChannelAsync(ALARM_CHANNEL, {
         name: 'Alarms', importance: Notifications.AndroidImportance.MAX, sound: 'default', vibrationPattern: [0, 800, 400, 800, 400, 800],
         // Uses the alarm volume, not the notification volume.
@@ -56,11 +58,8 @@ function setup(): Promise<void> {
       await Notifications.deleteNotificationChannelAsync('reminders');
     }
     for (const kind of BUTTONS) {
-      await Notifications.setNotificationCategoryAsync(kind, [
-        { identifier: 'confirm', buttonTitle: confirmLabel(kind)!, options: { opensAppToForeground: true } },
-        { identifier: 'snooze', buttonTitle: 'Snooze', options: { opensAppToForeground: true } },
-        { identifier: 'skip', buttonTitle: 'Skip', options: { opensAppToForeground: true } },
-      ]);
+      const title: Record<Answer, string> = { confirm: confirmLabel(kind)!, shrink: 'Shrink', snooze: 'Snooze', skip: 'Skip' };
+      await Notifications.setNotificationCategoryAsync(kind, notificationButtons(kind).map((b) => ({ identifier: b, buttonTitle: title[b], options: { opensAppToForeground: true } })));
     }
   })();
   return ready;
@@ -97,7 +96,7 @@ async function ringAlarms(plan: PlannedNotification[], snoozeMin: number): Promi
 }
 
 /** Replace everything the system has scheduled with exactly this plan. */
-export async function applyPlan(plan: PlannedNotification[], snoozeMin: number): Promise<void> {
+export async function applyPlan(plan: PlannedNotification[], snoozeMin: number, sound: boolean): Promise<void> {
   await setup();
   await Notifications.cancelAllScheduledNotificationsAsync();
   const ringing = await ringAlarms(plan, snoozeMin);
@@ -114,18 +113,18 @@ export async function applyPlan(plan: PlannedNotification[], snoozeMin: number):
         ...(isAlarm(p.kind) ? { sound: 'default' as const } : {}),
       },
       // Delivered like an alarm clock, so the phone's battery saver does not hold it back.
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.at), channelId: isAlarm(p.kind) ? ALARM_CHANNEL : CHANNEL, delivery: 'alarmClock' },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.at), channelId: isAlarm(p.kind) ? ALARM_CHANNEL : sound ? CHANNEL : QUIET_CHANNEL, delivery: 'alarmClock' },
     });
   }
 }
 
 /** A notification in a few seconds, to check it all works on this phone. Returns false if it could not be scheduled. */
-export async function sendTest(): Promise<boolean> {
+export async function sendTest(sound: boolean): Promise<boolean> {
   const p = await requestPermission();
   if (p !== 'granted') return false;
   await Notifications.scheduleNotificationAsync({
     content: { title: 'RE:SET test', body: 'This is how a reminder looks. Nothing to do.', data: { taskId: null, kind: 'test' } },
-    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3, channelId: CHANNEL },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3, channelId: sound ? CHANNEL : QUIET_CHANNEL },
   });
   return true;
 }
@@ -136,7 +135,7 @@ function toResponse(r: Notifications.NotificationResponse): NotifResponse {
     key: data.key ?? r.notification.request.identifier, at: data.at ?? new Date().toISOString(), kind: data.kind ?? 'test',
     title: data.title ?? '', body: data.body ?? '', taskId: data.taskId ?? null, ...(data.snoozeMin ? { snoozeMin: data.snoozeMin } : {}),
   };
-  const action = r.actionIdentifier === 'confirm' || r.actionIdentifier === 'snooze' || r.actionIdentifier === 'skip' ? r.actionIdentifier : 'open';
+  const action = (['confirm', 'snooze', 'skip', 'shrink'] as const).find((a) => a === r.actionIdentifier) ?? 'open';
   return { id: `${answeredId(item)}:${r.actionIdentifier}`, action, item };
 }
 

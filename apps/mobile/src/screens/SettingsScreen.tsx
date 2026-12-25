@@ -1,16 +1,18 @@
 import { accountSummary, GRACE_OPTIONS, syncLine } from '@reset/core';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Columns, useContentWidth } from '../components/Columns';
 import { BackButton, Card, Icon, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
 
 const PARTS = [['water', 'Water'], ['walking', 'Walking'], ['travel', 'Travel'], ['sleep', 'Sleep'], ['office', 'Office'], ['focus', 'Focus'], ['work', 'Work timer'], ['due', 'Bills & dates'], ['money', 'Money']] as const;
 
-export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, onFresh, onExport, onAccount }: { onBack: () => void; onDetails: () => void; onNotifications: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
+export function SettingsScreen({ onBack, onDetails, onNotifications, onReset, onWeekly, onFresh, onExport, onAccount }: { onBack: () => void; onDetails: () => void; onNotifications: () => void; onReset: () => void; onWeekly: () => void; onFresh: () => void; onExport: () => void; onAccount: () => void }) {
   const store = useStore();
   const acct = accountSummary(store.account, store.accountConfigured, syncLine(store.syncStatus, new Date()));
   const [lockNote, setLockNote] = useState<string | null>(null);
+  const width = useContentWidth();
   const toggleLock = async (on: boolean) => {
     setLockNote(null);
     if (!on) { await store.turnOffLock(); return; }
@@ -21,7 +23,7 @@ export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, o
     ? "Asks for your fingerprint, face or phone PIN when you open the app."
     : Platform.OS === 'web' ? 'App lock works on phones, not in the browser.' : "Set up a fingerprint, face or PIN in your phone's settings first.";
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={s.content}>
+    <ScrollView style={{ flex: 1, backgroundColor: color.bg }} contentContainerStyle={[s.content, width]}>
       <BackButton onPress={onBack} />
       <ScreenTitle overline="RE:SET" title="Settings" />
       <Card>
@@ -34,6 +36,8 @@ export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, o
           <Icon name="chevron-right" size={20} tint={color.text2} />
         </Pressable>
       </Card>
+      <Columns
+        main={<>
       <Card>
         <Pressable onPress={onDetails} accessibilityRole="button" accessibilityLabel="My details" style={s.row}>
           <View style={{ flex: 1 }}>
@@ -62,6 +66,8 @@ export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, o
           <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent }} accessibilityLabel="Bad Day Mode" />
         </View>
       </Card>
+        </>}
+        side={<>
       <Card>
         <Pressable onPress={onNotifications} accessibilityRole="button" accessibilityLabel="Notifications" style={s.row}>
           <View style={{ flex: 1 }}>
@@ -72,6 +78,13 @@ export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, o
         </Pressable>
       </Card>
       <Card style={{ gap: space.lg }}>
+        <Pressable onPress={onReset} accessibilityRole="button" accessibilityLabel="Daily Reset" style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.body}>Daily Reset</Text>
+            <Text style={s.small}>Close the day and set up tomorrow. Every evening at 21:00</Text>
+          </View>
+          <Icon name="chevron-right" size={20} tint={color.text2} />
+        </Pressable>
         <Pressable onPress={onWeekly} accessibilityRole="button" accessibilityLabel="Weekly Reset" style={s.row}>
           <View style={{ flex: 1 }}>
             <Text style={s.body}>Weekly Reset</Text>
@@ -122,6 +135,8 @@ export function SettingsScreen({ onBack, onDetails, onNotifications, onWeekly, o
         <Text style={s.body}>Your data stays on this device.</Text>
         <Text style={s.small}>No AI, and an account is optional. Version 0.1 · private beta.</Text>
       </Card>
+        </>}
+      />
     </ScrollView>
   );
 }
