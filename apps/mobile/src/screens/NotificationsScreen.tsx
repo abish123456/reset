@@ -149,7 +149,7 @@ function MyAlarms() {
                   <Text style={[st.time, !on && { color: color.text2 }]}>{a.time}</Text>
                   <Text style={st.small}>{a.label || 'Alarm'} · {alarmDaysLabel(a, now)}</Text>
                 </Pressable>
-                <Switch value={on} onValueChange={(v) => store.saveAlarm({ ...a, on: v })} trackColor={{ true: color.accent }} accessibilityLabel={`${a.label || 'Alarm'} ${a.time} on`} />
+                <Switch value={on} onValueChange={(v) => store.saveAlarm({ ...a, on: v })} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel={`${a.label || 'Alarm'} ${a.time} on`} />
               </View>
             );
           })}

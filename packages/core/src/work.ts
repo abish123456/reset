@@ -175,7 +175,7 @@ const projectIn = (t: Task, projects: Project[]): Id | null => (projects.some((p
 
 /**
  * The tasks for the Work view, with how many there are of each kind. Project and search narrow both.
- * "all" means everything still open. The running task comes first, finished ones newest first.
+ * "all" is every task, open ones first with the running one on top, finished ones after them, newest first.
  */
 export function workTasks(
   tasks: Task[], projects: Project[], run: WorkRun | null, today: string, q: WorkQuery,
@@ -188,13 +188,14 @@ export function workTasks(
   const live = base.filter((t) => !t.parked || t.status === 'done');
   const counts: Record<WorkFilter, number> = { all: 0, pending: 0, progress: 0, paused: 0, done: 0, parked: parked.length };
   for (const t of live) counts[workStatus(t, run)]++;
-  counts.all = live.length - counts.done;
+  counts.all = live.length;
   const done = live.filter((t) => t.status === 'done').sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''));
   const rank = (t: Task) => ({ progress: 0, paused: 1, pending: 2, done: 3 })[workStatus(t, run)];
   const list = q.filter === 'parked' ? parked
     : q.filter === 'done' ? done
     : live.filter((t) => (q.filter === 'all' ? t.status !== 'done' : workStatus(t, run) === q.filter))
-      .sort((a, b) => rank(a) - rank(b) || (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.createdAt.localeCompare(b.createdAt));
+      .sort((a, b) => rank(a) - rank(b) || (a.dueDate ?? '').localeCompare(b.dueDate ?? '') || a.createdAt.localeCompare(b.createdAt))
+      .concat(q.filter === 'all' ? done : []);
   return { list, counts, done };
 }
 

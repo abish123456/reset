@@ -6,6 +6,7 @@ export const color = {
   text: '#171717',
   text2: '#6B6B6B',
   accent: '#252525',
+  off: '#C9C9C4', // the track of a switch that is off
   border: '#E8E8E5',
   ok: '#26845B',
   okSoft: '#E4F2EB',

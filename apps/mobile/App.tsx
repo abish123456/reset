@@ -271,7 +271,7 @@ function Shell() {
 
   if (work) {
     const screen = (
-      <WorkScreen tab={work} onTab={setWork} onBack={() => setWork(null)} onMenu={setMenuId} onDetails={() => setDetailsOpen(true)}
+      <WorkScreen tab={work} onTab={setWork} onBack={() => setWork(null)} onMenu={setMenuId} onDetails={() => setDetailsOpen(true)} onWhy={setSkipId}
         onAdd={(projectId) => { setAddProject(projectId); setAdding(true); }} />
     );
     // On a wide window the frame brings the sheets with it.
@@ -285,7 +285,7 @@ function Shell() {
   }
   if (settingsOpen) {
     return frame(
-      <SettingsScreen onBack={() => setSettingsOpen(false)} onDetails={() => setDetailsOpen(true)} onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onReset={() => setResetOpen(true)} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} onExport={() => setExportOpen(true)} onAccount={() => setAccountOpen(true)} onFeedback={() => setFeedbackOpen(true)} />,
+      <SettingsScreen onBack={() => setSettingsOpen(false)} onDetails={() => setDetailsOpen(true)} onNotifications={() => { setNotifFrom('settings'); setNotifView('settings'); }} onReset={() => setResetOpen(true)} onWeekly={() => setWeeklyOpen(true)} onFresh={() => setFreshOpen(true)} onExport={() => setExportOpen(true)} onAccount={() => setAccountOpen(true)} onFeedback={() => setFeedbackOpen(true)} onWork={() => { setSettingsOpen(false); setWork(store.modules.work ? 'tasks' : 'attendance'); }} />,
     );
   }
   if (store.focusRun) {

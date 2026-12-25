@@ -1,4 +1,4 @@
-import { DEFAULT_FOCUS_MIN, FOCUS_GOAL_MIN, FOCUS_PRESETS, focusLabel, recentSessions, whenLabel } from '@reset/core';
+import { DEFAULT_FOCUS_MIN, FOCUS_PRESETS, focusLabel, recentSessions, whenLabel } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Columns, useContentWidth } from '../components/Columns';
@@ -20,7 +20,7 @@ export function FocusScreen({ onBack, notice }: { onBack: () => void; notice: st
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to Home" style={s.back} hitSlop={8}>
         <Icon name="chevron-left" size={22} />
       </Pressable>
-      <ScreenTitle overline={`${focusLabel(store.focusToday)} today · goal ${focusLabel(FOCUS_GOAL_MIN)}`} title="Focus" />
+      <ScreenTitle overline={`${focusLabel(store.focusToday)} today · goal ${focusLabel(store.focusGoal)}`} title="Focus" />
 
       {notice ? (
         <Card style={{ backgroundColor: color.okSoft, borderColor: color.okSoft }}>

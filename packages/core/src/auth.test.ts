@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountSummary, checkCredentials, deleteAccountError, friendlyAuthError, interpretSignUp, isEmail, MIN_PASSWORD, normalizeEmail } from './index';
+import { accountSummary, checkCredentials, deleteAccountError, friendlyAuthError, interpretSignUp, isEmail, MIN_PASSWORD, normalizeEmail, readAuthRedirect } from './index';
 
 describe('email', () => {
   it('trims and lower-cases', () => expect(normalizeEmail('  Me@Mail.COM ')).toBe('me@mail.com'));
@@ -79,5 +79,15 @@ describe('deleting an account', () => {
     expect(deleteAccountError({ message: 'TypeError: Failed to fetch' })).toContain('Could not reach the server');
     expect(deleteAccountError({ code: 'PGRST202', message: 'Could not find the function' })).toBe('Could not delete the account. Try again.');
     expect(deleteAccountError(null)).toBe('Could not delete the account. Try again.');
+  });
+});
+
+describe('what the browser comes back with after Google', () => {
+  it('is a code to trade for a session', () => expect(readAuthRedirect('reset://auth?code=abc-123')).toEqual({ kind: 'code', code: 'abc-123' }));
+  it('is quiet when the person says no', () => expect(readAuthRedirect('reset://auth?error=access_denied&error_description=x')).toEqual({ kind: 'cancelled' }));
+  it('says something went wrong for anything else', () => {
+    expect(readAuthRedirect('reset://auth?error=server_error').kind).toBe('error');
+    expect(readAuthRedirect('reset://auth#error=access_denied&error_code=otp_expired').kind).toBe('error');
+    expect(readAuthRedirect('reset://auth').kind).toBe('error');
   });
 });

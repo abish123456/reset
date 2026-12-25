@@ -82,12 +82,12 @@ describe('the Work view', () => {
   });
 
   it('counts each kind, leaving out habit copies nobody timed', () => {
-    expect(workTasks(tasks, projects, now, today, any).counts).toEqual({ all: 3, pending: 1, progress: 1, paused: 1, done: 2, parked: 1 });
+    expect(workTasks(tasks, projects, now, today, any).counts).toEqual({ all: 5, pending: 1, progress: 1, paused: 1, done: 2, parked: 1 });
   });
 
-  it('lists what is open with the running task first, and finished ones newest first', () => {
+  it('lists what is open with the running task first, then finished ones newest first', () => {
     const view = workTasks(tasks, projects, now, today, any);
-    expect(view.list.map((x) => x.id)).toEqual(['running', 'started', 'new']);
+    expect(view.list.map((x) => x.id)).toEqual(['running', 'started', 'new', 'fresh', 'old']);
     expect(view.done.map((x) => x.id)).toEqual(['fresh', 'old']);
     expect(workTasks(tasks, projects, now, today, { ...any, filter: 'parked' }).list.map((x) => x.id)).toEqual(['aside']);
     expect(workTasks(tasks, projects, now, today, { ...any, filter: 'paused' }).list.map((x) => x.id)).toEqual(['started']);

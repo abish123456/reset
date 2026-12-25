@@ -3,7 +3,7 @@ import {
   addNote, countUse, mergeFeedback, remindIn, type Activity, type FeedbackState,
   type AccountState, type SignInResult, type SignUpResult,
   allEntries, entriesFor, workKey, type Project, type TimeEntry, type WorkRun,
-  activeSeries, stepGoal, stepTicks, billExpenseId, allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
+  activeSeries, currentStreak, easePct, eased, easeWater, FOCUS_GOAL_MIN, type FreshPlan, stepGoal, stepTicks, billExpenseId, allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
   createSyncer, type AuthUser, type Syncer, type SyncStatus,
   focusGoals, needsOnboarding, planSetup, skippedProfile, type SetupAnswers, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
@@ -267,7 +267,19 @@ interface Store {
   /** How many open tasks Fresh Start would park. */
   freshStartCount: number;
   /** Park every open task (nothing is deleted) and clear missed marks. Returns how many were parked. */
-  startFresh(): Promise<number>;
+  /** Pauses open tasks and, when some are picked, every habit but those. Targets then build back up. */
+  startFresh(keepHabits?: string[]): Promise<number>;
+  /** Days in a row with something finished. */
+  streak: number;
+  /** Sync switched off on this device only; changes wait here until it is on again. */
+  syncPaused: boolean;
+  setSyncPaused(on: boolean): Promise<void>;
+  /** Leave days and Bad Day Mode days: habits are not counted as missed on them. */
+  protectedDays: string[];
+  /** 100, or lower while building back up after a Fresh Start. */
+  easePct: number;
+  stepGoal: number;
+  focusGoal: number;
   dismissFreshStart(): void;
   /** True on a brand new install, until onboarding is finished or skipped. */
   onboardingNeeded: boolean;
@@ -293,10 +305,13 @@ interface Store {
   accountConfigured: boolean;
   signUp(email: string, password: string): Promise<SignUpResult>;
   signIn(email: string, password: string): Promise<SignInResult>;
+  googleAvailable: boolean;
+  signInWithGoogle(): Promise<SignInResult | { kind: 'cancelled' }>;
   /** An error message, or null once signed out. */
   signOut(): Promise<string | null>;
   /** Delete the signed-in account and its server copy. What is on this device stays. */
-  deleteAccount(password: string): Promise<string | null>;
+  /** A null password means confirming with Google instead. */
+  deleteAccount(password: string | null): Promise<string | null>;
   syncStatus: SyncStatus;
   /** Swap changes with the account now. Does nothing when signed out. */
   syncNow(): Promise<void>;
@@ -396,6 +411,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [dues, setDues] = useState<Due[]>([]);
   const duesRef = useRef<Due[]>([]);
   const [freshStartDays, setFreshStartDays] = useState<number | null>(null);
+  const [freshPlan, setFreshPlan] = useState<FreshPlan | null>(null);
+  const [badDays, setBadDays] = useState<string[]>([]);
+  const [syncPaused, setSyncPausedState] = useState(false);
+  const syncPausedRef = useRef(false);
   const [money, setMoneyState] = useState<MoneySettings>(() => mergeMoneySettings(null));
   const [notifSettings, setNotifSettingsState] = useState<NotificationSettings>(() => mergeSettings(null));
   const [leaveDays, setLeaveDays] = useState<string[]>([]);
@@ -457,6 +476,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setTasks(savedTasks);
       setSkips(savedSkips);
       setBadDayState(savedBadDay);
+      setBadDays(Object.keys(all).filter((k) => k.startsWith('badDay:') && all[k] === true).map((k) => k.slice(7)));
+      setFreshPlan((all['fresh.plan'] as FreshPlan | undefined) ?? null);
       setDrinks(drinksOn(all, today));
       const walked: Record<string, Walk[]> = {};
       const counted: Record<string, number> = {};
@@ -514,6 +535,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const r = syncer.current.repo;
         repo.current = r;
         await loadData(r);
+        syncPausedRef.current = (await r.getSetting<boolean>('sync.paused')) ?? false;
+        setSyncPausedState(syncPausedRef.current);
         setNotifSettingsState(mergeSettings(await r.getSetting<Partial<NotificationSettings>>('notif.settings')));
         inboxRef.current = (await r.getSetting<InboxItem[]>('notif.inbox')) ?? [];
         setInbox(inboxRef.current);
@@ -548,13 +571,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })();
   }, [today, loadData]);
 
+  /** Signing in again starts with sync on. */
+  const resumeSync = async () => {
+    syncPausedRef.current = false;
+    setSyncPausedState(false);
+    await repo.current!.setSetting('sync.paused', false);
+  };
+
   const userId = account.status === 'in' ? account.user.id : null;
   userRef.current = account.status === 'in' ? account.user : null;
 
   /** One sync at a time. A request made while one is running causes one more afterwards. */
   const syncNow = useCallback(async () => {
     const sync = syncer.current;
-    if (!sync || !userRef.current) return;
+    if (!sync || !userRef.current || syncPausedRef.current) return;
     if (syncing.current) { syncAgain.current = true; return; }
     syncing.current = true;
     try {
@@ -662,7 +692,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i))
       .filter((day) => day >= from)
       .map((day) => ({ day, steps: daySteps(stepCounts[day], walkLog[day] ?? []).steps }));
-    const ticks = stepTicks(tasks, walkState.habit, days, stepGoal(walkState), tickedRef.current);
+    const ticks = stepTicks(tasks, walkState.habit, days, eased(stepGoal(walkState), easePct(freshPlan, today), 100), tickedRef.current);
     if (!ticks.length) return;
     // Noted before anything is awaited, so a day is never dealt with twice.
     tickedRef.current = [...tickedRef.current, ...ticks.map((t) => t.key)].slice(-60);
@@ -670,7 +700,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       for (const t of ticks) if (t.open) await persist(complete(t.open, t.day === today ? new Date() : new Date(`${t.day}T23:00:00`)));
       await repo.current!.setSetting('walk.ticked', tickedRef.current);
     })();
-  }, [ready, tasks, stepCounts, walkLog, walkState, today, modules.walking, persist]);
+  }, [ready, tasks, stepCounts, walkLog, walkState, today, modules.walking, persist, freshPlan]);
 
   // Keep reminders, the inbox and "missed" up to date: on every relevant change, once a minute, and when the app comes back.
   useEffect(() => {
@@ -764,7 +794,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const open = new Set(tasks.filter((t) => t.status !== 'done' && !t.parked).map((t) => t.id));
       const drunk = totalMl(drinks);
       const water = isHot(localWeather, today) ? { ...waterSettings, hotDay: today } : waterSettings;
-      const target = waterTarget(water, today, walkedMin(walkLog[today] ?? [])).ml;
+      const target = easeWater(waterTarget(water, today, walkedMin(walkLog[today] ?? [])), easePct(freshPlan, today)).ml;
       // A snoozed reminder is dropped once it no longer matters.
       const office = officeLog[today];
       const extras = snoozes.filter((s) => (s.taskId ? open.has(s.taskId)
@@ -796,7 +826,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, workRun, dues, modules.due, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, workRun, dues, modules.due, tick, freshPlan]);
 
   const auto = useAutoTravel({ repo, ready, tick, today, stops: travelStops(places), trips });
 
@@ -1120,7 +1150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await repo.current!.setSetting(walkKey(today, id), { at: new Date().toISOString(), minutes: 0, steps: null });
         setWalkLog((log) => ({ ...log, [today]: (log[today] ?? []).filter((w) => w.id !== id) }));
       },
-      drinks, waterMl: totalMl(drinks), waterTarget: waterTarget(isHot(localWeather, today) ? { ...waterSettings, hotDay: today } : waterSettings, today, walkedMin(todayWalks)), waterSettings,
+      drinks, waterMl: totalMl(drinks), waterTarget: easeWater(waterTarget(isHot(localWeather, today) ? { ...waterSettings, hotDay: today } : waterSettings, today, walkedMin(todayWalks)), easePct(freshPlan, today)), waterSettings,
       sleepSettings, inBedSince, nights, alarms, upcoming, answer, addWater, goToBed, wakeUp,
       async removeDrink(id) {
         // The old glass count is cleared as a whole; a drink is kept with nothing in it, so other phones hear of it.
@@ -1327,6 +1357,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       async setBadDay(on) {
         // Per day: Bad Day Mode switches itself off tomorrow, so nobody is stuck in it by accident.
         await repo.current!.setSetting(`badDay:${today}`, on);
+        setBadDays((d) => [...d.filter((x) => x !== today), ...(on ? [today] : [])]);
         setBadDayState(on);
         setSkipped([]);
       },
@@ -1457,12 +1488,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setWeekly(rec);
         await finished('weekly');
       },
-      async startFresh() {
+      streak: currentStreak(tasks, { leaveDays, badDays }, today, freshPlan?.day),
+      protectedDays: [...leaveDays, ...badDays],
+      syncPaused,
+      async setSyncPaused(on) {
+        syncPausedRef.current = on;
+        setSyncPausedState(on);
+        await repo.current!.setSetting('sync.paused', on);
+        if (!on) await syncNow();
+      },
+      easePct: easePct(freshPlan, today),
+      stepGoal: eased(stepGoal(walkState), easePct(freshPlan, today), 100),
+      focusGoal: eased(FOCUS_GOAL_MIN, easePct(freshPlan, today), 5),
+      async startFresh(keepHabits = []) {
         const now = new Date();
-        const plan = planFreshStart(tasks, now);
+        const plan = planFreshStart(tasks, now, keepHabits);
         for (const t of plan.save) await repo.current!.saveTask(t);
         const byId = new Map(plan.save.map((t) => [t.id, t]));
-        setTasks((ts) => ts.map((t) => byId.get(t.id) ?? t));
+        // A paused habit whose last record was finished gets a new record.
+        const added = plan.save.filter((t) => !tasks.some((x) => x.id === t.id));
+        setTasks((ts) => [...ts.map((t) => byId.get(t.id) ?? t), ...added]);
+        const begin: FreshPlan = { day: today, habits: keepHabits };
+        await repo.current!.setSetting('fresh.plan', begin);
+        setFreshPlan(begin);
         setFreshStartDays(null);
         await finished('fresh');
         return plan.parked;
@@ -1504,18 +1552,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       accountConfigured: authService.configured,
       async signUp(email, password) {
         const r = await authService.signUp(email, password);
-        if (r.kind === 'signedIn') setAccount({ status: 'in', user: r.user });
+        if (r.kind === 'signedIn') { await resumeSync(); setAccount({ status: 'in', user: r.user }); }
         return r;
       },
       async signIn(email, password) {
         const r = await authService.signIn(email, password);
-        if (r.kind === 'signedIn') setAccount({ status: 'in', user: r.user });
+        if (r.kind === 'signedIn') { await resumeSync(); setAccount({ status: 'in', user: r.user }); }
         return r;
       },
-      signOut: () => authService.signOut(),
+      googleAvailable: authService.google,
+      async signInWithGoogle() {
+        const r = await authService.signInWithGoogle();
+        if (r.kind === 'signedIn') { await resumeSync(); setAccount({ status: 'in', user: r.user }); }
+        return r;
+      },
+      async signOut() {
+        const problem = await authService.signOut();
+        if (!problem) await resumeSync();
+        return problem;
+      },
       async deleteAccount(password) {
         const user = userRef.current;
         if (!user) return 'Sign in first.';
+        // Google lets an unlocked phone straight through, so ask for the phone's own lock first.
+        if (password === null && (await deviceAuth.supported()) && !(await deviceAuth.authenticate('Confirm to delete your account')).success) {
+          return 'Nothing was deleted.';
+        }
         const problem = await authService.deleteAccount(user.email, password);
         if (problem) return problem;
         userRef.current = null; // nothing more may sync to it
@@ -1648,7 +1710,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       },
     };
-  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, walkMeasure, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow, auto, feedback, asking]);
+  }, [ready, error, tasks, skips, today, badDay, trips, trip, travelState, weather, drinks, walkLog, stepCounts, walkState, walkStartedAt, walkMeasure, readSteps, tick, waterSettings, sleepSettings, inBedSince, nights, alarms, details, places, modules, officeLog, upcoming, skipped, dayRecord, focusRun, focusSessions, thoughts, notifSettings, leaveDays, inbox, snoozes, permission, expenses, pauses, money, weekly, freshStartDays, freshPlan, badDays, syncPaused, lock, lockSupported, locked, profile, onboardingNeeded, account, persist, syncStatus, syncNow, auto, feedback, asking]);
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }

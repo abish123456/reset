@@ -220,6 +220,11 @@ create table if not exists parked_thoughts (
 );
 `;
 
+/** v7: how often a focus session was paused. */
+export const SCHEMA_V7 = `
+alter table focus_sessions add column interruptions integer not null default 0;
+`;
+
 /** v6: repeating tasks. */
 export const SCHEMA_V6 = `
 alter table tasks add column repeat_rule text;
@@ -303,6 +308,11 @@ export function createSqlRepo(db: SqlDriver): Repo {
       if (version < 6) {
         await db.exec(SCHEMA_V6);
         await db.exec('pragma user_version = 6');
+        version = 6;
+      }
+      if (version < 7) {
+        await db.exec(SCHEMA_V7);
+        await db.exec('pragma user_version = 7');
       }
     },
     async listTasks() {
@@ -335,11 +345,11 @@ export function createSqlRepo(db: SqlDriver): Repo {
       return rows.map((r) => ({ id: r.id, taskId: r.task_id, reason: r.reason, createdAt: r.created_at }));
     },
     async addFocusSession(f) {
-      await db.run('insert into focus_sessions (id, task_id, title, minutes, started_at) values (?, ?, ?, ?, ?) on conflict(id) do nothing', [f.id, f.taskId, f.title, f.minutes, f.startedAt]);
+      await db.run('insert into focus_sessions (id, task_id, title, minutes, started_at, interruptions) values (?, ?, ?, ?, ?, ?) on conflict(id) do nothing', [f.id, f.taskId, f.title, f.minutes, f.startedAt, f.interruptions ?? 0]);
     },
     async listFocusSessions() {
-      const rows = await db.all<{ id: string; task_id: string | null; title: string; minutes: number; started_at: string }>('select * from focus_sessions order by started_at, id');
-      return rows.map((r) => ({ id: r.id, taskId: r.task_id, title: r.title, minutes: r.minutes, startedAt: r.started_at }));
+      const rows = await db.all<{ id: string; task_id: string | null; title: string; minutes: number; started_at: string; interruptions: number }>('select * from focus_sessions order by started_at, id');
+      return rows.map((r) => ({ id: r.id, taskId: r.task_id, title: r.title, minutes: r.minutes, startedAt: r.started_at, ...(r.interruptions ? { interruptions: r.interruptions } : {}) }));
     },
     async saveThought(t) {
       await db.run(

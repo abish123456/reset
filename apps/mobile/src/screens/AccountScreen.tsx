@@ -26,10 +26,11 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
   const closeDelete = () => { setDeleting(false); setConfirmPassword(''); setDeleteError(null); };
   const remove = async () => {
     if (busy) return;
-    if (!confirmPassword) { setDeleteError('Enter your password to delete the account.'); return; }
+    const google = store.account.status === 'in' && !!store.account.user.googleOnly;
+    if (!google && !confirmPassword) { setDeleteError('Enter your password to delete the account.'); return; }
     setBusy(true);
     setDeleteError(null);
-    const problem = await store.deleteAccount(confirmPassword);
+    const problem = await store.deleteAccount(google ? null : confirmPassword);
     setBusy(false);
     if (problem) { setDeleteError(problem); return; }
     closeDelete();
@@ -79,9 +80,11 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
         ) : (
           <Card style={{ gap: space.sm }}>
             <Text style={s.small}>Sync</Text>
-            <Text style={s.strong} accessibilityLiveRegion="polite">{syncLine(store.syncStatus, new Date())}</Text>
+            <Text style={s.strong} accessibilityLiveRegion="polite">{store.syncPaused ? 'Sync is paused on this device' : syncLine(store.syncStatus, new Date())}</Text>
             <Text style={s.small}>Tasks, focus time, spending and daily notes are kept with your account. App lock and reminder settings stay on each device.</Text>
-            <Button label="Sync now" kind="soft" disabled={store.syncStatus.state === 'syncing'} onPress={() => void store.syncNow()} />
+            {store.syncPaused
+              ? <Button label="Turn sync back on" kind="soft" onPress={() => void store.setSyncPaused(false)} />
+              : <Button label="Sync now" kind="soft" disabled={store.syncStatus.state === 'syncing'} onPress={() => void store.syncNow()} />}
           </Card>
         )}
         <Button
@@ -95,14 +98,16 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
             <Text style={s.strong} accessibilityRole="header">Delete your account?</Text>
             <Text style={s.body}>This removes your account and the copy of your data kept with it. It cannot be undone.</Text>
             <Text style={s.small}>What is on this device stays here.</Text>
-            <TextInput
-              value={confirmPassword} onChangeText={(v) => { setConfirmPassword(v); setDeleteError(null); }}
-              placeholder="Your password" placeholderTextColor={color.text2} style={s.input}
-              secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="password" textContentType="password"
-              returnKeyType="done" onSubmitEditing={remove} accessibilityLabel="Password to delete the account"
-            />
+            {user.googleOnly ? null : (
+              <TextInput
+                value={confirmPassword} onChangeText={(v) => { setConfirmPassword(v); setDeleteError(null); }}
+                placeholder="Your password" placeholderTextColor={color.text2} style={s.input}
+                secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="password" textContentType="password"
+                returnKeyType="done" onSubmitEditing={remove} accessibilityLabel="Password to delete the account"
+              />
+            )}
             {deleteError ? <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={s.error}>{deleteError}</Text> : null}
-            <Button label={busy ? 'Deleting…' : 'Delete my account'} disabled={busy} onPress={remove} />
+            <Button label={busy ? 'Deleting…' : user.googleOnly ? 'Confirm with Google and delete' : 'Delete my account'} disabled={busy} onPress={remove} />
             <Button label="Keep my account" kind="soft" disabled={busy} onPress={closeDelete} />
           </Card>
         ) : (
@@ -153,6 +158,18 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
       setBusy(false);
     }
   };
+  const withGoogle = async () => {
+    if (busy) return;
+    setFormError(null);
+    setDeleted(false);
+    setBusy(true);
+    try {
+      const r = await store.signInWithGoogle();
+      if (r.kind === 'error') setFormError(r.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const switchMode = (m: AuthMode) => { setMode(m); setErrors({}); setFormError(null); };
 
   return (
@@ -169,6 +186,13 @@ export function AccountScreen({ onBack }: { onBack: () => void }) {
             </Pressable>
           ))}
         </View>
+
+        {store.googleAvailable ? (
+          <>
+            <Button label={busy ? 'Waiting…' : 'Continue with Google'} kind="soft" disabled={busy} onPress={withGoogle} />
+            <Text style={[s.small, { textAlign: 'center' }]}>or use your email</Text>
+          </>
+        ) : Platform.OS === 'web' ? <Text style={s.small}>To sign in with Google, use the phone app.</Text> : null}
 
         <View style={{ gap: 6 }}>
           <Text style={s.label}>Email</Text>

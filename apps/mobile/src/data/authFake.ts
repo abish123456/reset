@@ -11,7 +11,7 @@ import type { AuthService } from './authService';
  * Accounts and the session live in localStorage so a reload behaves like a real launch.
  */
 const KEY = 'reset.fakeAuth';
-interface Store { accounts: Record<string, { id: string; password: string; confirmed: boolean }>; session: AuthUser | null; made?: number }
+interface Store { accounts: Record<string, { id: string; password: string; confirmed: boolean; google?: boolean }>; session: AuthUser | null; made?: number }
 
 export function createFakeAuth(): AuthService {
   const read = (): Store => {
@@ -25,6 +25,19 @@ export function createFakeAuth(): AuthService {
 
   return {
     configured: true,
+    google: true,
+    // Pretend the browser came back with one Google account.
+    async signInWithGoogle() {
+      await wait();
+      const email = 'you@gmail.com';
+      const s = read();
+      s.accounts[email] ??= { id: `fake-${(s.made = (s.made ?? Object.keys(s.accounts).length) + 1)}`, password: '', confirmed: true, google: true };
+      const user = { id: s.accounts[email]!.id, email, googleOnly: true };
+      s.session = user;
+      write(s);
+      emit(user);
+      return { kind: 'signedIn', user };
+    },
     init: async () => read().session,
     onChange(cb) {
       listeners.add(cb);
@@ -73,7 +86,7 @@ export function createFakeAuth(): AuthService {
       if (offline(email) || globalThis.localStorage?.getItem('reset.fakeOffline') === '1') return deleteAccountError({ message: 'Failed to fetch' });
       const s = read();
       const a = s.accounts[email];
-      if (!a || a.password !== password) return deleteAccountError({ code: 'invalid_credentials' });
+      if (!a || (password === null ? !a.google : a.password !== password)) return deleteAccountError({ code: 'invalid_credentials' });
       delete s.accounts[email];
       s.session = null;
       write(s);

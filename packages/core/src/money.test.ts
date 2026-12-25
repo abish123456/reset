@@ -163,7 +163,7 @@ describe('sql upgrade to v5', () => {
     db.prepare("insert into tasks (id, title, created_at, updated_at) values ('t1', 'Old task', 'x', 'x')").run();
     const repo = createSqlRepo(sqliteDriver(db));
     await repo.init();
-    expect((db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(6);
+    expect((db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(7);
     expect((await repo.listTasks()).map((t) => t.title)).toEqual(['Old task']);
     await repo.saveExpense(exp('a', '2026-12-22', 20));
     expect(await repo.listExpenses()).toHaveLength(1);

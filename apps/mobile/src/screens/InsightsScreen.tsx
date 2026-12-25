@@ -78,8 +78,8 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
   ).sort((a, b) => b[1] - a[1]);
 
   // Repeating tasks: how often they were done out of how often they were due.
-  const kept = habitsKept(store.tasks, data.start, data.end, store.today, store.leaveDays);
-  const keptBefore = habitsKept(store.tasks, addDays(data.start, -period), addDays(data.start, -1), store.today, store.leaveDays);
+  const kept = habitsKept(store.tasks, data.start, data.end, store.today, store.protectedDays);
+  const keptBefore = habitsKept(store.tasks, addDays(data.start, -period), addDays(data.start, -1), store.today, store.protectedDays);
   const pct = (k: { done: number; due: number }) => Math.round((k.done / k.due) * 100);
   const keptChange = kept.due && keptBefore.due ? pct(kept) - pct(keptBefore) : null;
 
@@ -101,6 +101,7 @@ export function InsightsScreen({ onWeekly }: { onWeekly: () => void }) {
       <Text style={s.small}>Last {dayWord(period)} · something recorded on {data.activeDays} of them</Text>
 
       <View style={s.grid}>
+        <Metric label="Streak" value={dayWord(store.streak)} detail="Days in a row with something done. Leave and Bad Day Mode days do not break it." delta={null} />
         <Metric label="Tasks done" value={String(data.tasksDone.total)} values={data.tasksDone.perDay} delta={periodDelta(data.tasksDone.total, data.tasksDone.prev, period)} up={data.tasksDone.total > data.tasksDone.prev} />
         {kept.due ? <Metric label="Routines kept" value={`${pct(kept)}%`} detail={`${kept.done} of ${kept.due} done`} delta={keptChange === null ? null : keptChange === 0 ? 'steady' : `${keptChange > 0 ? '+' : ''}${keptChange} pts`} up={(keptChange ?? 0) > 0} /> : null}
         {store.modules.focus ? <Metric label="Focus time" value={focusLabel(data.focusMin.total)} values={data.focusMin.perDay} delta={periodDelta(data.focusMin.total, data.focusMin.prev, period, focusLabel)} up={data.focusMin.total > data.focusMin.prev} /> : null}

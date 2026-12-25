@@ -1,4 +1,4 @@
-import { FOCUS_GOAL_MIN, LATER_DAYS, LEFTOVER_CHOICES, addDays, durationLabel, inr, leftovers, localDay, sleptMin, travelTotals, workedMin, suggestPriorities, volumeLabel, type LeftoverChoice } from '@reset/core';
+import { LATER_DAYS, LEFTOVER_CHOICES, addDays, durationLabel, inr, leftovers, localDay, sleptMin, travelTotals, workedMin, suggestPriorities, volumeLabel, type LeftoverChoice } from '@reset/core';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DatePicker } from '../components/DatePicker';
@@ -78,7 +78,7 @@ export function DailyResetScreen({ onClose }: { onClose: () => void }) {
             {store.modules.focus ? (
               <View style={s.rowBetween}>
                 <Text style={s.sub}>Focus time</Text>
-                <Text style={s.value}>{store.focusToday} of {FOCUS_GOAL_MIN} min</Text>
+                <Text style={s.value}>{store.focusToday} of {store.focusGoal} min</Text>
               </View>
             ) : null}
             {store.steps.steps ? (
@@ -194,15 +194,24 @@ function Stat({ n, label, tint }: { n: number; label: string; tint: string }) {
   );
 }
 
+/** Only calls the streak safe when something was done today. */
+function streakLine(days: number, doneToday: boolean): string {
+  if (!days) return 'Your plan for tomorrow is set. Rest well.';
+  return doneToday
+    ? `Your plan for tomorrow is set and your ${days}-day streak is safe. Rest well.`
+    : `Your plan for tomorrow is set. One small thing today keeps your ${days}-day streak.`;
+}
+
 function DayClosed({ onClose }: { onClose: () => void }) {
-  const { dayRecord } = useStore();
+  const store = useStore();
+  const { dayRecord } = store;
   const picks = dayRecord?.priorities ?? [];
   return (
     <ScrollView style={s.page} contentContainerStyle={[s.content, { alignItems: 'stretch' }]}>
       <View style={{ alignItems: 'center', gap: space.md, paddingTop: 40 }}>
         <View style={s.mark}><Icon name="check" size={30} tint="#fff" /></View>
         <Text style={s.h1} accessibilityRole="header">Day closed</Text>
-        <Text style={[s.sub, { textAlign: 'center' }]}>Your plan for tomorrow is set. Rest well.</Text>
+        <Text style={[s.sub, { textAlign: 'center' }]}>{streakLine(store.streak, store.tasks.some((t) => t.status === 'done' && !!t.completedAt && localDay(new Date(t.completedAt)) === store.today))}</Text>
       </View>
       {picks.length ? (
         <Card>

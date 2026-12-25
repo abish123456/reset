@@ -26,7 +26,7 @@ export function WeeklyResetScreen({ onClose, onDone }: { onClose: () => void; on
   useEffect(() => { void store.loadWeekSummary().then(setSum); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!sum) return <View style={s.page} />;
-  const kept = habitsKept(store.tasks, sum.start, sum.end, store.today, store.leaveDays);
+  const kept = habitsKept(store.tasks, sum.start, sum.end, store.today, store.protectedDays);
 
   if (finished) {
     return (

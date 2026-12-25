@@ -1,6 +1,7 @@
 import { addDays, localDay } from './dates';
 import { isLapsed } from './repeat';
-import type { SkipRecord, Task } from './types';
+import type { FocusSession, SkipRecord, Task } from './types';
+import type { TimeEntry } from './work';
 
 /** Minutes since midnight. */
 export const DAY_START_MIN = 8 * 60;
@@ -66,6 +67,31 @@ const minutesOf = (iso: string) => {
   const d = new Date(iso);
   return d.getHours() * 60 + d.getMinutes();
 };
+
+/** Time that was really tracked: focus sessions and the work timer. */
+export interface TimedWork {
+  focus?: FocusSession[];
+  work?: Array<Pick<TimeEntry, 'id' | 'taskId' | 'title' | 'startedAt' | 'seconds'>>;
+}
+
+/** Shorter blocks than this could not be read, or told apart from their neighbours. */
+const MIN_BLOCK_MIN = 10;
+
+function timedBlocks(timed: TimedWork, today: string): Block[] {
+  const onDay = (iso: string) => localDay(new Date(iso)) === today;
+  const block = (id: string, taskId: string, title: string, startedAt: string, min: number, sub: string): Block => {
+    const startMin = minutesOf(startedAt);
+    return { id, taskId, title, startMin, endMin: Math.min(24 * 60, startMin + Math.max(MIN_BLOCK_MIN, min)), tone: 'ok', sub };
+  };
+  return [
+    ...(timed.focus ?? []).filter((f) => onDay(f.startedAt)).map((f) => block(`f-${f.id}`, f.taskId ?? '', f.title, f.startedAt, f.minutes,
+      `Focus ${formatDuration(f.minutes)}${f.interruptions ? ` · ${f.interruptions} ${f.interruptions === 1 ? 'interruption' : 'interruptions'}` : ''}`)),
+    ...(timed.work ?? []).filter((e) => onDay(e.startedAt)).map((e) => {
+      const min = Math.max(1, Math.round(e.seconds / 60));
+      return block(`w-${e.id}`, e.taskId, e.title, e.startedAt, min, `Work ${formatDuration(min)}`);
+    }),
+  ];
+}
 const doneToday = (t: Task, today: string) => t.status === 'done' && t.completedAt !== null && localDay(new Date(t.completedAt)) === today;
 
 /**
@@ -74,12 +100,15 @@ const doneToday = (t: Task, today: string) => t.status === 'done' && t.completed
  * Recorded: what happened. A finished task ends at the time it was ticked off (its length is only real once
  * time tracking exists, so it is drawn as a short marker). A missed or skipped task shows in its planned slot.
  */
-export function buildToday(tasks: Task[], skips: SkipRecord[], today: string): TodayView {
+export function buildToday(tasks: Task[], skips: SkipRecord[], today: string, timed: TimedWork = {}): TodayView {
   const skipToday = new Map<string, SkipRecord>();
   for (const r of skips) if (r.taskId && localDay(new Date(r.createdAt)) === today) skipToday.set(r.taskId, r);
 
   const planned: Block[] = [];
-  const recorded: Block[] = [];
+  const recorded: Block[] = timedBlocks(timed, today);
+  // The last stretch of time on each task, to mark it done there instead of drawing it twice.
+  const lastTimed = new Map<string, Block>();
+  for (const b of recorded) if (b.taskId && b.startMin >= (lastTimed.get(b.taskId)?.startMin ?? 0)) lastTimed.set(b.taskId, b);
   for (const t of tasks) {
     if (t.parked && t.status !== 'done') continue;
     const skip = skipToday.get(t.id);
@@ -95,7 +124,11 @@ export function buildToday(tasks: Task[], skips: SkipRecord[], today: string): T
         recorded.push({ id: `r-${t.id}`, taskId: t.id, title: t.title, startMin, endMin: startMin + len, tone: 'bad', sub: `Skipped · ${skip.reason}` });
       }
     }
-    if (finished) {
+    const timedBlock = lastTimed.get(t.id);
+    if (finished && timedBlock) {
+      timedBlock.tone = t.doneMinimum ? 'warn' : 'ok';
+      timedBlock.sub = `${t.doneMinimum ? 'Smallest version' : 'Done'}${skip ? ` · ${skip.reason}` : ''} · ${timedBlock.sub}`;
+    } else if (finished) {
       const end = minutesOf(t.completedAt!);
       const len = t.workedSec > 0 ? Math.max(1, Math.ceil(t.workedSec / 60)) : DONE_MARKER_MIN;
       const start = Math.max(0, end - len);

@@ -10,7 +10,7 @@ const count = (n: number) => n.toLocaleString('en-IN');
 export function WalkScreen({ onBack }: { onBack: () => void }) {
   const store = useStore();
   const [note, setNote] = useState<string | null>(null);
-  const goal = stepGoal(store.walkSettings);
+  const goal = store.stepGoal;
   const { steps, from } = store.steps;
   const step = stride(store.walkSettings, store.details.heightCm);
   const suggested = suggestedGoal(store.stepWeek.slice(0, -1).map((d) => d.steps));
@@ -41,7 +41,7 @@ export function WalkScreen({ onBack }: { onBack: () => void }) {
               <Text style={s.body}>Measure distance</Text>
               <Text style={s.small}>{store.walkStartedAt ? 'Change this between walks.' : 'Uses your location while a walk runs, and shows a notification.'}</Text>
             </View>
-            <Switch value={store.walkMeasure} disabled={!!store.walkStartedAt} trackColor={{ true: color.accent }} accessibilityLabel="Measure walk distance"
+            <Switch value={store.walkMeasure} disabled={!!store.walkStartedAt} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Measure walk distance"
               onValueChange={async (v) => { setNote((await store.setWalkMeasure(v)) ? null : 'Location was not allowed, so distance stays an estimate.'); }} />
           </View>
         ) : null}
@@ -108,7 +108,7 @@ export function WalkScreen({ onBack }: { onBack: () => void }) {
       <Card>
         <Overline>Goal and stride</Overline>
         <NumberField label="Daily goal" unit="steps" min={500} max={50000} value={store.walkSettings.goal} onSave={(v) => store.setWalkSettings({ goal: v })} />
-        {suggested && suggested !== goal ? <Button kind="soft" label={`Use ${count(suggested)}, a little over your usual`} onPress={() => store.setWalkSettings({ goal: suggested })} /> : null}
+        {suggested && suggested !== stepGoal(store.walkSettings) ? <Button kind="soft" label={`Use ${count(suggested)}, a little over your usual`} onPress={() => store.setWalkSettings({ goal: suggested })} /> : null}
         <NumberField label="Your stride, if you have measured it" unit="cm" min={30} max={150} value={store.walkSettings.strideCm} onSave={(v) => store.setWalkSettings({ strideCm: v })} />
         <Text style={s.small}>
           Distance uses {step.cm} cm a step, {step.from === 'own' ? 'your own figure' : step.from === 'height' ? 'worked out from your height' : 'a usual figure until you add your height'}. To measure it, walk 10 normal steps and divide the distance by 10.

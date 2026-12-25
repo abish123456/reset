@@ -137,8 +137,20 @@ describe('sql repo', () => {
     db.exec(SCHEMA_V1); db.exec(SCHEMA_V2); db.exec(SCHEMA_V3); db.exec('pragma user_version = 3');
     const repo = createSqlRepo(sqliteDriver(db));
     await repo.init();
-    expect((db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(6);
+    expect((db.prepare('pragma user_version').get() as { user_version: number }).user_version).toBe(7);
     await repo.addFocusSession(session);
     expect(await repo.listFocusSessions()).toHaveLength(1);
+  });
+});
+
+describe('interruptions', () => {
+  const at = (s: number) => new Date(Date.UTC(2026, 11, 21, 9, 0, s));
+  it('counts each pause and keeps the count with the session', async () => {
+    let run = startRun('Pitch', 't1', 15, at(0));
+    run = resumeRun(pauseRun(run, at(60)), at(90));
+    run = resumeRun(pauseRun(pauseRun(run, at(120)), at(130)), at(140));
+    expect(run.pauses).toBe(2);
+    const session = finishRun(run, at(600), 'x')!;
+    expect(session.interruptions).toBe(2);
   });
 });

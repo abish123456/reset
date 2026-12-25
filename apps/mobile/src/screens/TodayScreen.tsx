@@ -1,5 +1,4 @@
 import { buildToday, dayType, focusMinutesOn, formatDuration, localDay, runSeconds, formatTime, isWorking, layoutBlocks, longDate, tomorrowLoad, type BlockTone, type LaidOutBlock } from '@reset/core';
-import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Columns, useContentWidth } from '../components/Columns';
 import { Card, Icon, Overline, ScreenTitle } from '../components/ui';
@@ -22,13 +21,19 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
   const store = useStore();
   const width = useContentWidth();
   const now = new Date();
-  const view = useMemo(() => buildToday(store.tasks, store.skips, store.today), [store.tasks, store.skips, store.today]);
-  const planned = useMemo(() => layoutBlocks(view.planned), [view.planned]);
-  const recorded = useMemo(() => layoutBlocks(view.recorded), [view.recorded]);
+  // The timer running now is drawn too, up to this minute.
+  const running = store.workRun
+    ? [{ id: 'running', taskId: store.workRun.taskId, title: store.tasks.find((t) => t.id === store.workRun!.taskId)?.title ?? 'Work timer', startedAt: store.workRun.startedAt, seconds: runSeconds(store.workRun, now) }]
+    : [];
+  const view = buildToday(store.tasks, store.skips, store.today, { focus: store.focusSessions, work: [...store.workEntries, ...running] });
+  const planned = layoutBlocks(view.planned);
+  const recorded = layoutBlocks(view.recorded);
   const load = tomorrowLoad(store.tasks, store.today);
   // Time really tracked today: focus sessions, the work timer and the one running now.
   const worked = store.workEntries.filter((e) => localDay(new Date(e.startedAt)) === store.today).reduce((n, e) => n + e.seconds, 0) + runSeconds(store.workRun, now);
   const recordedMin = focusMinutesOn(store.focusSessions, store.today) + Math.floor(worked / 60);
+  // Short blocks have no room for it, so the day's total is at the top.
+  const stops = store.focusSessions.filter((f) => localDay(new Date(f.startedAt)) === store.today).reduce((n, f) => n + (f.interruptions ?? 0), 0);
   const unscheduled = store.badDay ? view.unscheduled.filter((t) => t.essential) : view.unscheduled;
 
   const hours = (view.windowEnd - view.windowStart) / 60;
@@ -73,7 +78,7 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
         right={
           <View style={{ alignItems: 'flex-end' }}>
             <Text style={s.cap}>Planned {formatDuration(view.plannedMin)}</Text>
-            {recordedMin ? <Text style={s.cap}>Recorded {formatDuration(recordedMin)}</Text> : null}
+            {recordedMin ? <Text style={s.cap}>Recorded {formatDuration(recordedMin)}{stops ? ` · ${stops} interruption${stops === 1 ? '' : 's'}` : ''}</Text> : null}
             <Text style={s.strong}>{view.dayDone} of {view.dayTotal} done</Text>
           </View>
         }
@@ -163,7 +168,7 @@ export function TodayScreen({ onPlan, onReviewTomorrow, onOffice, onTravel }: { 
       <Card style={{ gap: 6 }}>
         <View style={s.row}><Icon name="info" size={16} tint={color.text2} /><Overline>Reading the lanes</Overline></View>
         <Text style={s.cap}>
-          Grey is what you planned. Coloured is what happened: green is done, amber is the smallest version (still counts), red is missed or skipped.
+          Grey is what you planned. Coloured is what happened, with focus and work-timer time: green is done, amber is the smallest version (still counts), red is missed or skipped.
           A finished task sits at the time you ticked it off.
         </Text>
       </Card>

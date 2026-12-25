@@ -71,7 +71,7 @@ function DayEditor({ day, onClose }: { day: string; onClose: () => void }) {
           <Pills label="Break" value={breakMin} onChange={setBreak} options={[0, 30, 45, 60, 90].map((m) => ({ value: m, label: m ? `${m} min` : 'None' }))} />
         </>
       ) : null}
-      {picked === 'leave' ? <Text style={s.small}>On a leave day all reminders rest and nothing counts as missed.</Text> : null}
+      {picked === 'leave' ? <Text style={s.small}>On a leave day all reminders rest, streaks are paused and nothing counts as missed.</Text> : null}
       <TextInput value={note} onChangeText={setNote} placeholder="Note (optional)" placeholderTextColor={color.text2} style={s.input} accessibilityLabel="Note for this day" />
       <Button label="Save day" onPress={save} />
       <Button kind="soft" label="Cancel" onPress={onClose} />
@@ -129,7 +129,7 @@ export function Attendance({ onDetails }: { onDetails: () => void }) {
             <Pressable onPress={() => open(store.today)} accessibilityRole="button" accessibilityLabel="Fix today's times"><Text style={s.link}>Fix times or add a break</Text></Pressable>
           </>
         ) : (
-          <Text style={s.small}>{type === 'leave' ? 'All reminders rest today and nothing counts as missed.' : 'No office reminders today.'}</Text>
+          <Text style={s.small}>{type === 'leave' ? 'Leave day: streaks are paused, reminders rest and nothing counts as missed.' : 'No office reminders today.'}</Text>
         )}
       </Card>
 
@@ -207,7 +207,7 @@ export function Attendance({ onDetails }: { onDetails: () => void }) {
             <Text style={s.body}>Remind me to tap In and Out</Text>
             <Text style={s.small}>At your office hours, on working days</Text>
           </View>
-          <Switch value={d.officeReminder} onValueChange={(v) => store.setDetails({ officeReminder: v })} trackColor={{ true: color.accent }} accessibilityLabel="Office reminders" />
+          <Switch value={d.officeReminder} onValueChange={(v) => store.setDetails({ officeReminder: v })} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Office reminders" />
         </View>
         {d.officeReminder && !d.officeStart ? <Text style={s.small}>Set office hours first.</Text> : null}
         {d.officeReminder && !store.notifSettings.enabled ? <Text style={s.small}>Notifications are off, so these will not arrive.</Text> : null}

@@ -65,7 +65,7 @@ export function FeedbackScreen({ onBack }: { onBack: () => void }) {
             <Text style={s.body}>Ask for feedback</Text>
             <Text style={s.small}>A box after each thing you do, with Skip.</Text>
           </View>
-          <Switch value={store.feedback.ask} onValueChange={(on) => void store.setAskQuestions(on)} trackColor={{ true: color.accent }} accessibilityLabel="Ask for feedback" />
+          <Switch value={store.feedback.ask} onValueChange={(on) => void store.setAskQuestions(on)} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Ask for feedback" />
         </View>
       </Card>
     </ScrollView>

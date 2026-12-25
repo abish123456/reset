@@ -139,6 +139,20 @@ export function budgetCheck(expenses: Expense[], today: string, weeklyLimit: num
   return { now: limitState(now, weeklyLimit), after: limitState(now + amount, weeklyLimit), spentNow: now, spentAfter: now + amount };
 }
 
+/** Spending in these counts as wants, not needs. */
+const WANT_CATEGORIES: ExpenseCategory[] = ['Shopping', 'Fun'];
+
+export function wantsThisMonth(expenses: Expense[], today: string): number {
+  const month = today.slice(0, 7);
+  return sum(everyday(expenses).filter((e) => e.day.startsWith(month) && WANT_CATEGORIES.includes(e.category)));
+}
+
+/** The month's wants budget now and if you buy. */
+export function wantsCheck(expenses: Expense[], today: string, budget: number, amount: number) {
+  const now = wantsThisMonth(expenses, today);
+  return { now: limitState(now, budget), after: limitState(now + amount, budget), spentNow: now, spentAfter: now + amount };
+}
+
 /** "Move to savings goal". A goal needs a name and a target first. */
 export function addToGoal(s: MoneySettings, amount: number): MoneySettings {
   return s.goalName && s.goalTarget > 0 ? { ...s, goalSaved: s.goalSaved + amount } : s;

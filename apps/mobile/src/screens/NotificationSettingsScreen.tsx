@@ -16,7 +16,7 @@ function Row({ icon, title, sub, value, onChange, disabled }: { icon: IconName; 
         <Text style={st.body}>{title}</Text>
         {sub ? <Text style={st.small}>{sub}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: color.accent }} accessibilityLabel={title} />
+      <Switch value={value} onValueChange={onChange} disabled={disabled} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel={title} />
     </View>
   );
 }
@@ -56,7 +56,7 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
             <Text style={[st.body, { fontWeight: '600' }]}>Allow notifications</Text>
             <Text style={st.small}>{permLine}</Text>
           </View>
-          <Switch value={s.enabled} onValueChange={(v) => set({ enabled: v })} trackColor={{ true: color.accent }} accessibilityLabel="Allow notifications" />
+          <Switch value={s.enabled} onValueChange={(v) => set({ enabled: v })} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Allow notifications" />
         </View>
         {s.enabled && canScheduleOnDevice && store.permission === 'undetermined' ? <Button kind="soft" label={onComputer ? 'Allow on this computer' : 'Allow on this phone'} onPress={store.askPermission} /> : null}
         <Button kind="soft" icon="send" label="Send test reminder" onPress={test} />
@@ -94,7 +94,7 @@ export function NotificationSettingsScreen({ onBack }: { onBack: () => void }) {
       <Card style={{ gap: space.md, opacity: off || !s.reminders ? 0.5 : 1 }}>
         <View style={st.rowBetween}>
           <Text style={st.h3p}>Reminder ladder</Text>
-          <Switch value={s.escalation} onValueChange={(v) => set({ escalation: v })} disabled={off || !s.reminders} trackColor={{ true: color.accent }} accessibilityLabel="Reminder ladder" />
+          <Switch value={s.escalation} onValueChange={(v) => set({ escalation: v })} disabled={off || !s.reminders} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Reminder ladder" />
         </View>
         <Text style={st.small}>Neutral wording, never guilt. Each activity gets at most {s.escalation ? s.maxPerActivity : 1} notification{(s.escalation ? s.maxPerActivity : 1) > 1 ? 's' : ''}.</Text>
         <View style={{ gap: space.md, opacity: s.escalation ? 1 : 0.45 }}>

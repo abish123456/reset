@@ -114,14 +114,14 @@ export function SleepScreen({ onBack }: { onBack: () => void }) {
             <Text style={st.body}>Wind-down reminder</Text>
             <Text style={st.small}>{s.windDownMin} minutes before bedtime</Text>
           </View>
-          <Switch value={s.bedReminder} onValueChange={(v) => store.setSleepSettings({ bedReminder: v })} trackColor={{ true: color.accent }} accessibilityLabel="Wind-down reminder" />
+          <Switch value={s.bedReminder} onValueChange={(v) => store.setSleepSettings({ bedReminder: v })} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Wind-down reminder" />
         </View>
         <View style={st.rowBetween}>
           <View style={{ flex: 1 }}>
             <Text style={st.body}>Wake reminder</Text>
             <Text style={st.small}>One alert at your wake time. It does not keep ringing</Text>
           </View>
-          <Switch value={s.wakeReminder} onValueChange={(v) => store.setSleepSettings({ wakeReminder: v })} trackColor={{ true: color.accent }} accessibilityLabel="Wake reminder" />
+          <Switch value={s.wakeReminder} onValueChange={(v) => store.setSleepSettings({ wakeReminder: v })} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Wake reminder" />
         </View>
         {(s.bedReminder || s.wakeReminder) && !store.notifSettings.enabled ? <Text style={st.small}>Notifications are off, so these will not arrive.</Text> : null}
         {canUseClockApp ? <Button kind="soft" icon="clock" label="Set tomorrow's alarm in the clock app" onPress={clockAlarm} /> : null}

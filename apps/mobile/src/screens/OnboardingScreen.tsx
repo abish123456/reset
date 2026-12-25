@@ -160,7 +160,7 @@ export function OnboardingScreen({ onSignIn }: { onSignIn: () => void }) {
               {offered.map((r) => (
                 <View key={r.key} style={s.row}>
                   <Text style={[s.body, { flex: 1 }]}>{r.label}</Text>
-                  <Switch value={on(r.key)} onValueChange={(v) => setPicked((x) => ({ ...x, [r.key]: v }))} trackColor={{ true: color.accent }} accessibilityLabel={r.label} />
+                  <Switch value={on(r.key)} onValueChange={(v) => setPicked((x) => ({ ...x, [r.key]: v }))} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel={r.label} />
                 </View>
               ))}
             </Card>

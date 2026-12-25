@@ -37,7 +37,8 @@ export function QuickAddSheet({ visible, projectId = null, onClose }: { visible:
   const [planned, setPlanned] = useState<number | undefined>(undefined);
   const [due, setDue] = useState<string | undefined>(undefined);
   const [smallest, setSmallest] = useState('');
-  const parsed = parseQuickAdd(text, forced, store.today);
+  // Before anything is typed it is a new task, so its fields are there from the start.
+  const parsed = parseQuickAdd(text, forced ?? (text.trim() ? undefined : 'task'), store.today);
   const repeat = picked === undefined ? parsed.repeat : picked;
   const drinkMl = parsed.ml ?? parsed.glasses * store.waterSettings.cupMl;
   const kept = KEPT[parsed.kind];
@@ -107,37 +108,31 @@ export function QuickAddSheet({ visible, projectId = null, onClose }: { visible:
             </View>
           ) : null}
 
-          {text.trim() ? (
-            <View style={s.types} accessibilityRole="radiogroup">
-              {TYPES.map((t) => (
-                <Pressable key={t.kind} onPress={() => setForced(t.kind)} accessibilityRole="radio" accessibilityState={{ selected: parsed.kind === t.kind }} accessibilityLabel={`Save as ${t.label}`} style={[s.type, parsed.kind === t.kind && s.typeOn]}>
-                  <Icon name={t.icon} size={18} tint={parsed.kind === t.kind ? '#fff' : color.text} />
-                  <Text style={[s.typeText, parsed.kind === t.kind && { color: '#fff' }]}>{t.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
+          <View style={s.types} accessibilityRole="radiogroup">
+            {TYPES.map((t) => (
+              <Pressable key={t.kind} onPress={() => setForced(t.kind)} accessibilityRole="radio" accessibilityState={{ selected: parsed.kind === t.kind }} accessibilityLabel={`Save as ${t.label}`} style={[s.type, parsed.kind === t.kind && s.typeOn]}>
+                <Icon name={t.icon} size={18} tint={parsed.kind === t.kind ? '#fff' : color.text} />
+                <Text style={[s.typeText, parsed.kind === t.kind && { color: '#fff' }]}>{t.label}</Text>
+              </Pressable>
+            ))}
+          </View>
 
           {parsed.kind === 'task' ? (
             <>
-              {work ? (
-                <>
-                  {store.projects.length ? (
-                    <View style={{ gap: space.sm }}>
-                      <Overline>Project</Overline>
-                      <Pills label="Project" value={inProject?.id ?? ''} onChange={setProject} options={[...store.projects.map((p) => ({ value: p.id, label: p.name })), { value: '', label: 'Inbox' }]} />
-                    </View>
-                  ) : null}
-                  <View style={{ gap: space.sm }}>
-                    <Overline>Planned time</Overline>
-                    <Pills label="Planned time" value={estimate ?? 0} onChange={setPlanned} options={PLANNED.map((m) => ({ value: m, label: m ? `${m} min` : 'None' }))} />
-                  </View>
-                  <View style={{ gap: space.sm }}>
-                    <Overline>When</Overline>
-                    <Pills label="When" value={day} onChange={setDue} options={whens} />
-                  </View>
-                </>
+              {work && store.projects.length ? (
+                <View style={{ gap: space.sm }}>
+                  <Overline>Project</Overline>
+                  <Pills label="Project" value={inProject?.id ?? ''} onChange={setProject} options={[...store.projects.map((p) => ({ value: p.id, label: p.name })), { value: '', label: 'Inbox' }]} />
+                </View>
               ) : null}
+              <View style={{ gap: space.sm }}>
+                <Overline>Planned time</Overline>
+                <Pills label="Planned time" value={estimate ?? 0} onChange={setPlanned} options={PLANNED.map((m) => ({ value: m, label: m ? `${m} min` : 'None' }))} />
+              </View>
+              <View style={{ gap: space.sm }}>
+                <Overline>When</Overline>
+                <Pills label="When" value={day} onChange={setDue} options={whens} />
+              </View>
               <View style={{ gap: space.sm }}>
                 <Overline>Smallest version (optional)</Overline>
                 <TextInput value={smallest} onChangeText={setSmallest} placeholder="The smallest step that still counts" placeholderTextColor={color.text2} style={s.small} accessibilityLabel="Smallest version" />
@@ -150,21 +145,21 @@ export function QuickAddSheet({ visible, projectId = null, onClose }: { visible:
                       <Text style={s.body}>Remind me</Text>
                       <Text style={s.note}>{time ? 'At this time each time it is due' : 'Off. Turn on to pick a time'}</Text>
                     </View>
-                    <Switch value={!!time} onValueChange={(on) => setTime(on ? '09:00' : null)} trackColor={{ true: color.accent }} accessibilityLabel="Remind me" />
+                    <Switch value={!!time} onValueChange={(on) => setTime(on ? '09:00' : null)} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Remind me" />
                   </View>
                   {time ? <View style={{ flexDirection: 'row' }}><TimeStepper label="Time" value={time} onChange={setTime} /></View> : null}
                 </>
               ) : null}
               <View style={s.row}>
                 <Text style={s.body}>One of today's Big 3</Text>
-                <Switch value={big} onValueChange={setBig} trackColor={{ true: color.accent }} accessibilityLabel="Make it one of today's Big 3" />
+                <Switch value={big} onValueChange={setBig} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Make it one of today's Big 3" />
               </View>
               <View style={s.row}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.body}>Essential</Text>
                   <Text style={s.note}>Stays on screen in Bad Day Mode</Text>
                 </View>
-                <Switch value={essential} onValueChange={setEssential} trackColor={{ true: color.accent }} accessibilityLabel="Mark as essential" />
+                <Switch value={essential} onValueChange={setEssential} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Mark as essential" />
               </View>
             </>
           ) : null}

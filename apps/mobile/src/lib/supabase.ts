@@ -23,8 +23,11 @@ const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 export const supabase =
   url && anonKey
     ? createClient(url, anonKey, {
-        auth: { storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+        // pkce: what comes back from the browser after Google sign-in is useless to any other app.
+        auth: { storage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false, flowType: 'pkce' },
       })
     : null;
 
 export const syncConfigured = supabase !== null;
+/** The server's public address and key, or null when there is none. */
+export const server = url && anonKey ? { url, anonKey } : null;

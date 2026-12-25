@@ -58,7 +58,7 @@ export function WaterScreen({ onBack }: { onBack: () => void }) {
         <Pills label="Exercise minutes" value={w.exerciseMin} onChange={(v) => store.setWaterSettings({ exerciseMin: v })} options={[0, 30, 60, 90].map((m) => ({ value: m, label: m ? `${m} min` : 'None' }))} />
         <View style={s.rowBetween}>
           <Text style={[s.body, { flex: 1 }]}>Today is 35 °C or hotter</Text>
-          <Switch value={hot} disabled={fromWeather} onValueChange={(v) => store.setWaterSettings({ hotDay: v ? store.today : null })} trackColor={{ true: color.accent }} accessibilityLabel="Hot day" />
+          <Switch value={hot} disabled={fromWeather} onValueChange={(v) => store.setWaterSettings({ hotDay: v ? store.today : null })} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Hot day" />
         </View>
         {fromWeather ? <Text style={s.small}>Switched on by today's weather in {store.weather!.town}, from Open-Meteo.</Text> : null}
         <NumberField label="Or set your own target" unit="ml" min={500} max={6000} value={w.ownTargetMl} onSave={(v) => store.setWaterSettings({ ownTargetMl: v })} />
@@ -77,7 +77,7 @@ export function WaterScreen({ onBack }: { onBack: () => void }) {
             <Text style={s.body}>Water reminders</Text>
             <Text style={s.small}>Confirm, snooze or skip. Only confirmed drinks count</Text>
           </View>
-          <Switch value={n.water} onValueChange={(v) => set({ water: v })} disabled={!n.enabled} trackColor={{ true: color.accent }} accessibilityLabel="Water reminders" />
+          <Switch value={n.water} onValueChange={(v) => set({ water: v })} disabled={!n.enabled} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Water reminders" />
         </View>
         {!n.enabled ? <Text style={s.small}>Notifications are off. Turn them on in Settings, then Notifications.</Text> : null}
         {n.water && n.enabled ? (

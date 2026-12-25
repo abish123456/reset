@@ -90,12 +90,13 @@ export function MoneySetupSheet({ visible, onClose }: { visible: boolean; onClos
   const m = store.money;
   const [daily, setDaily] = useState(String(m.dailyLimit));
   const [weekly, setWeekly] = useState(String(m.weeklyLimit));
+  const [wants, setWants] = useState(m.wantsBudget ? String(m.wantsBudget) : '');
   const [goalName, setGoalName] = useState(m.goalName);
   const [goalTarget, setGoalTarget] = useState(m.goalTarget ? String(m.goalTarget) : '');
   const save = async () => {
     await store.setMoney({
       dailyLimit: Math.max(0, toNumber(daily)), weeklyLimit: Math.max(0, toNumber(weekly)),
-      goalName: goalName.trim(), goalTarget: toNumber(goalTarget),
+      goalName: goalName.trim(), goalTarget: toNumber(goalTarget), wantsBudget: Math.max(0, toNumber(wants)),
     });
     onClose();
   };
@@ -105,6 +106,8 @@ export function MoneySetupSheet({ visible, onClose }: { visible: boolean; onClos
       <TextInput value={daily} onChangeText={setDaily} keyboardType="number-pad" style={s.input} accessibilityLabel="Daily limit in rupees" />
       <Text style={s.label}>Weekly limit (₹)</Text>
       <TextInput value={weekly} onChangeText={setWeekly} keyboardType="number-pad" style={s.input} accessibilityLabel="Weekly limit in rupees" />
+      <Text style={s.label}>Wants budget for a month (₹, optional)</Text>
+      <TextInput value={wants} onChangeText={setWants} placeholder="Shopping and fun" placeholderTextColor={color.text2} keyboardType="number-pad" style={s.input} accessibilityLabel="Monthly budget for wants in rupees" />
       <Text style={s.label}>Savings goal (optional)</Text>
       <TextInput value={goalName} onChangeText={setGoalName} placeholder="e.g. Weekend trip" placeholderTextColor={color.text2} style={s.input} accessibilityLabel="Savings goal name" />
       <TextInput value={goalTarget} onChangeText={setGoalTarget} placeholder="Target in ₹" placeholderTextColor={color.text2} keyboardType="number-pad" style={s.input} accessibilityLabel="Savings goal target in rupees" />

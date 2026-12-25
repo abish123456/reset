@@ -1,4 +1,4 @@
-import { budgetCheck, hasGoal, hms, inr, pauseEnded, pauseLeftSec, pauseProgress, type PauseTag } from '@reset/core';
+import { budgetCheck, wantsCheck, hasGoal, hms, inr, pauseEnded, pauseLeftSec, pauseProgress, type PauseTag } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Chip, Icon, Overline } from '../components/ui';
@@ -18,7 +18,10 @@ export function PauseScreen({ id, onBack }: { id: string; onBack: () => void }) 
   if (!p) return <View style={s.page}><Text style={s.empty}>That purchase is gone.</Text><Button label="Back to Money" onPress={onBack} /></View>;
 
   const ended = pauseEnded(p, now);
-  const check = budgetCheck(store.expenses, store.today, store.money.weeklyLimit, p.amount);
+  // A want is measured against the month's wants budget; a need against the week.
+  const wants = p.tag !== 'Need' && store.money.wantsBudget > 0;
+  const budget = wants ? store.money.wantsBudget : store.money.weeklyLimit;
+  const check = (wants ? wantsCheck : budgetCheck)(store.expenses, store.today, budget, p.amount);
   const decide = async (choice: 'skip' | 'save' | 'buy') => {
     const ok = await store.decidePause(p.id, choice);
     if (!ok) { setMsg(choice === 'buy' ? 'You can decide to buy once the 24 hours are up.' : 'Add a savings goal first, under Limits and goal.'); return; }
@@ -60,11 +63,11 @@ export function PauseScreen({ id, onBack }: { id: string; onBack: () => void }) 
       <Card style={{ padding: 0, gap: 0 }}>
         <Text style={s.h3}>Ask yourself</Text>
         <View style={s.qrow}><Text style={[s.q, { flex: 1 }]}>Still want it after the wait?</Text><Chip tone={ended ? 'ok' : undefined} label={ended ? 'Your call' : 'Not yet'} /></View>
-        <View style={s.qrow}><Text style={[s.q, { flex: 1 }]}>Is it in this week's budget?</Text><Chip tone={check.after.tone} label={`${check.after.rawPct}% if you buy`} /></View>
+        <View style={s.qrow}><Text style={[s.q, { flex: 1 }]}>Is it in budget?</Text><Chip tone={check.after.tone} label={wants ? `${check.after.rawPct}% of wants` : `${check.after.rawPct}% of the week`} /></View>
         {hasGoal(store.money) ? <View style={s.qrow}><Text style={[s.q, { flex: 1 }]}>What would I give up?</Text><Chip label={store.money.goalName} /></View> : null}
         <View style={{ padding: space.lg, gap: 6 }}>
           <Bar pct={check.after.pct} tone={check.after.tone} />
-          <Text style={s.small}>Weekly budget {inr(store.money.weeklyLimit)}: {inr(check.spentNow)} used, {inr(check.spentAfter)} if you buy.</Text>
+          <Text style={s.small}>{wants ? 'Wants budget this month' : 'Weekly budget'} {inr(budget)}: {inr(check.spentNow)} used, {inr(check.spentAfter)} if you buy.</Text>
         </View>
       </Card>
 
@@ -77,6 +80,7 @@ export function PauseScreen({ id, onBack }: { id: string; onBack: () => void }) 
         </View>
       ) : <Button kind="soft" label="Back to Money" onPress={onBack} />}
       {waiting && !ended ? <Text style={s.small}>You can skip or save any time. Buying unlocks once the 24 hours are up.</Text> : null}
+      {store.keptThisMonth > 0 ? <Text style={[s.small, { textAlign: 'center', color: color.ok }]}>Pauses saved you {inr(store.keptThisMonth)} this month</Text> : null}
     </ScrollView>
   );
 }

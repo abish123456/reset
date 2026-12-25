@@ -1,4 +1,4 @@
-import { sendDue, FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, workWeek, dueLine, needsAttention, type Task } from '@reset/core';
+import { sendDue, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, volumeLabel, workWeek, dueLine, needsAttention, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Columns, useContentWidth } from '../components/Columns';
@@ -23,7 +23,6 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
   const store = useStore();
   const now = new Date();
   const width = useContentWidth();
-  const wide = width.maxWidth > 720;
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
   const doneBig = big.filter((t) => t.status === 'done').length;
   const hero = store.whatNow;
@@ -67,11 +66,18 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
     </Pressable>
   );
 
+  const shortcut = (icon: 'check-square' | 'credit-card' | 'target', label: string, onPress: () => void) => (
+    <Pressable style={s.shortcut} onPress={onPress} accessibilityRole="button" accessibilityLabel={`Shortcut: ${label}`}>
+      <Icon name={icon} size={20} />
+      <Text style={s.small}>{label}</Text>
+    </Pressable>
+  );
+
   const big3 = (
     <>
       <View style={s.rowBetween}>
         <Text style={s.h2} accessibilityRole="header">{store.badDay ? 'Essentials' : "Today's Big 3"}</Text>
-        {big.length ? <Text style={s.small}>{doneBig} of {big.length} done</Text> : null}
+        <Text style={s.small}>{[store.streak ? `${store.streak}-day streak` : null, big.length ? `${doneBig} of ${big.length} done` : null].filter(Boolean).join(' · ')}</Text>
       </View>
       <Card style={{ paddingVertical: space.sm }}>
         {big.length ? (
@@ -129,8 +135,13 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
           </>
         ) : hero ? (
           <>
-            <Text style={s.heroTitle} accessibilityRole="header">{hero.title}</Text>
-            {dueText(hero, store.today) ? <Text style={s.heroSub}>{dueText(hero, store.today)}</Text> : null}
+            <Text style={s.heroTitle} accessibilityRole="header">{store.badDay ? 'Just the essentials today' : hero.title}</Text>
+            {store.badDay ? (
+              <>
+                <Text style={s.heroSub}>Streaks and routines are protected. Do one small thing.</Text>
+                <Text style={s.heroSub}>Start with: {hero.title}</Text>
+              </>
+            ) : dueText(hero, store.today) ? <Text style={s.heroSub}>{dueText(hero, store.today)}</Text> : null}
             {hero.minimumVersion ? <Text style={s.heroSub}>Smallest version: {hero.minimumVersion}</Text> : null}
             <View style={s.heroActions}>
               <Button kind="onDark" icon="play" label="Just start · 5 min" onPress={async () => { await store.startTask(hero.id); await store.startFocus(hero.title, hero.id, 5); }} />
@@ -140,7 +151,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         ) : (
           <>
             <Text style={s.heroTitle}>{store.badDay ? 'Just the essentials today' : 'Nothing planned yet'}</Text>
-            <Text style={s.heroSub}>{store.badDay ? 'Nothing essential is waiting. Rest counts, and everything else is safe.' : 'Add one small thing to begin.'}</Text>
+            <Text style={s.heroSub}>{store.badDay ? 'Streaks and routines are protected. Nothing essential is waiting, and rest counts.' : 'Add one small thing to begin.'}</Text>
             <View style={s.heroActions}>
               {store.badDay
                 ? <Button kind="ghostOnDark" label="Choose essentials" onPress={onOpenTasks} />
@@ -150,13 +161,66 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         )}
       </View>
 
-      <Noticed />
-
       {show.work ? <RunningWork /> : null}
-      {wide ? big3 : null}
+      {big3}
+      <Noticed />
 
         </>}
         side={<>
+      {!store.badDay && store.missed.length > 0 ? (
+        <Card tone="warn">
+          <View style={s.row}>
+            <Icon name="alert-circle" size={20} tint="#7A5410" />
+            <View style={{ flex: 1 }}>
+              <Text style={s.warnTitle}>{store.missed.length} missed today</Text>
+            </View>
+            <Pressable onPress={onReset} accessibilityRole="button" accessibilityLabel="Review in Daily Reset" hitSlop={8}>
+              <Text style={[s.link, { color: '#7A5410' }]}>Review</Text>
+            </Pressable>
+          </View>
+          {store.missed.map((t) => (
+            <Pressable key={t.id} onPress={() => onWhy(t.id)} accessibilityRole="button" accessibilityLabel={`Why was ${t.title} missed?`} style={s.missRow}>
+              <Text style={s.warnSub}>{t.title}</Text>
+              <Text style={[s.warnSub, { textDecorationLine: 'underline', fontWeight: '600' }]}>Why?</Text>
+            </Pressable>
+          ))}
+        </Card>
+      ) : null}
+
+      {show.water || show.focus || show.money ? (
+        <View style={s.tiles}>
+          {show.water ? (
+            <Pressable style={s.tile} onPress={() => store.addWater()} accessibilityRole="button" accessibilityLabel={`Water ${volumeLabel(store.waterMl)} of ${volumeLabel(store.waterTarget.ml)}. Add ${volumeLabel(store.waterSettings.cupMl)}`}>
+              <Text style={s.small}>Water</Text><Text style={s.tileValue}>{volumeLabel(store.waterMl)}</Text><Text style={s.small}>of {volumeLabel(store.waterTarget.ml)}</Text><Text style={s.small}>tap to add</Text>
+            </Pressable>
+          ) : null}
+          {show.focus ? (
+            <Pressable style={s.tile} onPress={onFocus} accessibilityRole="button" accessibilityLabel={`Focus ${focusLabel(store.focusToday)} of ${focusLabel(store.focusGoal)}. Open Focus`}>
+              <Text style={s.small}>Focus</Text><Text style={s.tileValue}>{focusLabel(store.focusToday)}</Text><Text style={s.small}>of {focusLabel(store.focusGoal)}</Text>
+            </Pressable>
+          ) : null}
+          {show.money ? (
+            <Pressable style={s.tile} onPress={onMoney} accessibilityRole="button" accessibilityLabel={`Spent ${inr(store.spentToday)} of ${inr(store.money.dailyLimit)} today. Open Money`}>
+              <Text style={s.small}>Spent</Text><Text style={s.tileValue}>{inr(store.spentToday)}</Text><Text style={s.small}>of {inr(store.money.dailyLimit)}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={s.tiles}>
+        {shortcut('check-square', 'Tasks', onOpenTasks)}
+        {show.money ? shortcut('credit-card', 'Money', onMoney) : null}
+        {show.focus ? shortcut('target', 'Focus', onFocus) : null}
+      </View>
+
+      <Card style={s.rowBetween}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.rowText}>Bad Day Mode</Text>
+          <Text style={s.small}>Essentials only, streaks protected</Text>
+        </View>
+        <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Bad Day Mode" />
+      </Card>
+
       {store.weather && store.weather.day === store.today ? (
         <Text style={s.small} accessibilityLabel={`Weather in ${store.weather.town}`}>
           {store.weather.town} · {store.weather.temp}°C, up to {store.weather.maxTemp}°C{rain !== null ? ` · rain likely (${rain}%)` : ''} · Weather by Open-Meteo
@@ -182,27 +246,15 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
-      {show.water || show.walking || show.travel || show.sleep || show.work || show.due || showOffice ? (
+      {show.walking || show.travel || show.sleep || show.work || show.due || showOffice ? (
         <Card style={{ paddingVertical: space.sm, gap: 0 }}>
-          {show.water ? (
-            <View style={s.row}>
-              <Pressable style={s.health} onPress={() => onHealth('water')} accessibilityRole="button" accessibilityLabel={`Water ${volumeLabel(store.waterMl)} of ${volumeLabel(store.waterTarget.ml)}. Open Water`}>
-                <Icon name="droplet" size={20} />
-                <View>
-                  <Text style={s.rowText}>Water</Text>
-                  <Text style={s.small}>{volumeLabel(store.waterMl)} of {volumeLabel(store.waterTarget.ml)}</Text>
-                </View>
-              </Pressable>
-              <Button kind="soft" label={`+ ${volumeLabel(store.waterSettings.cupMl)}`} onPress={() => store.addWater()} />
-            </View>
-          ) : null}
           {show.walking ? (
             <View style={s.row}>
-              <Pressable style={s.health} onPress={() => onHealth('walk')} accessibilityRole="button" accessibilityLabel={`Walking ${store.steps.steps} of ${stepGoal(store.walkSettings)} steps. Open Walking`}>
+              <Pressable style={s.health} onPress={() => onHealth('walk')} accessibilityRole="button" accessibilityLabel={`Walking ${store.steps.steps} of ${store.stepGoal} steps. Open Walking`}>
                 <Icon name="activity" size={20} />
                 <View>
                   <Text style={s.rowText}>Walking</Text>
-                  <Text style={s.small}>{store.walkStartedAt ? `Walking since ${clockLabel(store.walkStartedAt)}` : `${store.steps.steps.toLocaleString('en-IN')} of ${stepGoal(store.walkSettings).toLocaleString('en-IN')} steps`}</Text>
+                  <Text style={s.small}>{store.walkStartedAt ? `Walking since ${clockLabel(store.walkStartedAt)}` : `${store.steps.steps.toLocaleString('en-IN')} of ${store.stepGoal.toLocaleString('en-IN')} steps`}</Text>
                 </View>
               </Pressable>
               <Button kind="soft" label={store.walkStartedAt ? 'Stop' : 'Start'} onPress={() => void (store.walkStartedAt ? store.stopWalk() : store.startWalk())} />
@@ -272,25 +324,6 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
-      {wide ? null : big3}
-      {!store.badDay && store.missed.length > 0 ? (
-        <Card tone="warn">
-          <View style={s.row}>
-            <Icon name="alert-circle" size={20} tint="#7A5410" />
-            <View style={{ flex: 1 }}>
-              <Text style={s.warnTitle}>{store.missed.length} missed today</Text>
-            </View>
-          </View>
-          {store.missed.map((t) => (
-            <Pressable key={t.id} onPress={() => onWhy(t.id)} accessibilityRole="button" accessibilityLabel={`Why was ${t.title} missed?`} style={s.missRow}>
-              <Text style={s.warnSub}>{t.title}</Text>
-              <Text style={[s.warnSub, { textDecorationLine: 'underline', fontWeight: '600' }]}>Why?</Text>
-            </Pressable>
-          ))}
-          <Button kind="soft" label="Review in Daily Reset" onPress={onReset} />
-        </Card>
-      ) : null}
-
       {sendDue(store.feedback, store.today) ? (
         <Card style={{ gap: space.sm }}>
           <Text style={s.rowText}>Send your feedback for the week?</Text>
@@ -332,27 +365,6 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
           <Pressable onPress={onReset} accessibilityRole="button" accessibilityLabel="See tomorrow's plan"><Text style={s.link}>See plan</Text></Pressable>
         </Card>
       ) : null}
-
-      {show.focus || show.money ? (
-        <View style={s.tiles}>
-          {show.focus ? (
-            <Pressable style={s.tile} onPress={onFocus} accessibilityRole="button" accessibilityLabel={`Focus ${focusLabel(store.focusToday)} of ${focusLabel(FOCUS_GOAL_MIN)}. Open Focus`}>
-              <Text style={s.small}>Focus</Text><Text style={s.tileValue}>{focusLabel(store.focusToday)}</Text><Text style={s.small}>of {focusLabel(FOCUS_GOAL_MIN)}</Text>
-            </Pressable>
-          ) : null}
-          {show.money ? (
-            <Pressable style={s.tile} onPress={onMoney} accessibilityRole="button" accessibilityLabel={`Spent ${inr(store.spentToday)} of ${inr(store.money.dailyLimit)} today. Open Money`}><Text style={s.small}>Spent</Text><Text style={s.tileValue}>{inr(store.spentToday)}</Text><Text style={s.small}>of {inr(store.money.dailyLimit)}</Text></Pressable>
-          ) : null}
-        </View>
-      ) : null}
-
-      <Card style={s.rowBetween}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.rowText}>Bad Day Mode</Text>
-          <Text style={s.small}>Essentials only. Nothing is lost</Text>
-        </View>
-        <Switch value={store.badDay} onValueChange={store.setBadDay} trackColor={{ true: color.accent }} accessibilityLabel="Bad Day Mode" />
-      </Card>
         </>}
       />
     </ScrollView>
@@ -381,6 +393,7 @@ const s = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: space.sm },
   health: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
   tile: { flex: 1, backgroundColor: color.surface, borderRadius: radius.lg, padding: space.md, gap: 2, borderWidth: 1, borderColor: color.border },
+  shortcut: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: space.md, backgroundColor: color.surface, borderRadius: radius.md, borderWidth: 1, borderColor: color.border },
   bell: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surface, borderWidth: 1, borderColor: color.border, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: color.bad, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   badgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },

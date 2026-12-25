@@ -48,7 +48,7 @@ export function TasksScreen({ initialView = 'today', onBack, onWhy, onMenu, onRe
   const projectOf = (t: Task) => (store.modules.work ? store.projects.find((p) => p.id === t.projectId)?.name ?? '' : undefined);
 
   const habitLine = (t: Task) => {
-    const r = habitRecord(store.tasks, t, store.today, store.leaveDays);
+    const r = habitRecord(store.tasks, t, store.today, store.protectedDays);
     return `${repeatLabel(t.repeat!)}${r.due ? ` · done ${r.done} of last ${r.due}` : ''}`;
   };
 

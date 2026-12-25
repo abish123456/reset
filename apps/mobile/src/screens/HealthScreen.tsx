@@ -1,4 +1,4 @@
-import { distanceLabel, distanceM, durationLabel, sleptMin, stepGoal, stride, volumeLabel } from '@reset/core';
+import { distanceLabel, distanceM, durationLabel, sleptMin, stride, volumeLabel } from '@reset/core';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Icon, Overline, ScreenTitle } from '../components/ui';
 import { useStore } from '../data/store';
@@ -9,7 +9,7 @@ export function HealthScreen({ onOpen, onDetails }: { onOpen: (place: 'water' | 
   const store = useStore();
   const sleep = useSleepNow(() => onOpen('sleep'));
   const done = Math.min(1, store.waterMl / store.waterTarget.ml);
-  const goal = stepGoal(store.walkSettings);
+  const goal = store.stepGoal;
   const metres = distanceM(store.steps.steps, stride(store.walkSettings, store.details.heightCm).cm);
   const { water, walking, sleep: sleeping } = store.modules;
   const names = [water && 'water', walking && 'walking', sleeping && 'sleep'].filter(Boolean) as string[];

@@ -1,7 +1,7 @@
 import { dayLabel, focusLabel, formatDuration, localDay, projectStats, workStatus, workTasks, type Task, type WorkFilter, type WorkStatus } from '@reset/core';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Button, Card, Chip, Icon, Overline, Pills } from '../../components/ui';
+import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Button, Card, Chip, Icon, Pills } from '../../components/ui';
 import { useStore } from '../../data/store';
 import { color, font, radius, space } from '../../theme';
 
@@ -13,6 +13,8 @@ const FILTERS: Array<{ value: WorkFilter; label: string }> = [
   { value: 'paused', label: 'Paused' }, { value: 'done', label: 'Completed' }, { value: 'parked', label: 'Parked' },
 ];
 const SHOWN_DONE = 30;
+/** From this window width there is room for a column each, as on a computer. */
+const TABLE_FROM = 1200;
 
 export const spent = (sec: number) => focusLabel(Math.floor(sec / 60));
 
@@ -24,23 +26,33 @@ export interface TaskFilters {
 }
 
 /** Every work task with where it stands, and a way to start, pause or finish it. */
-export function TasksTab({ filters, onFilters, wide, onAdd, onMenu }: { filters: TaskFilters; onFilters: (f: TaskFilters) => void; wide: boolean; onAdd: () => void; onMenu: (id: string) => void }) {
+export function TasksTab({ filters, onFilters, wide, onAdd, onMenu, onWhy }: { filters: TaskFilters; onFilters: (f: TaskFilters) => void; wide: boolean; onAdd: () => void; onMenu: (id: string) => void; onWhy: (id: string) => void }) {
   const store = useStore();
+  const table = useWindowDimensions().width >= TABLE_FROM;
   const [more, setMore] = useState(false);
   const set = (patch: Partial<TaskFilters>) => onFilters({ ...filters, ...patch });
   const project = filters.project === 'any' ? 'any' : filters.project || null;
   const view = workTasks(store.tasks, store.projects, store.workRun, store.today, { filter: filters.filter, project, search: filters.search });
-  const list = filters.filter === 'done' && !more ? view.list.slice(0, SHOWN_DONE) : view.list;
+  // Old finished tasks would bury everything else, so only the newest show until asked.
+  let finished = 0;
+  const list = more ? view.list : view.list.filter((t) => t.status !== 'done' || ++finished <= SHOWN_DONE);
   const name = (t: Task) => store.projects.find((p) => p.id === t.projectId)?.name ?? 'Inbox';
 
+  const dayOf = (iso: string) => dayLabel(localDay(new Date(iso)), store.today);
   const meta = (t: Task) => {
     const parts = [name(t)];
     if (t.estimateMin) parts.push(`${formatDuration(t.estimateMin)} planned`);
     if (t.workedSec >= 60) parts.push(`${spent(t.workedSec)} worked`);
-    if (t.status === 'done' && t.completedAt) parts.push(`Done ${dayLabel(localDay(new Date(t.completedAt)), store.today)}`);
-    else if (t.dueDate && t.dueDate !== store.today) parts.push(dayLabel(t.dueDate, store.today));
+    if (t.createdAt) parts.push(`Added ${dayOf(t.createdAt)}`);
+    if (t.status === 'done' && t.completedAt) parts.push(`Done ${dayOf(t.completedAt)}`);
+    else if (t.dueDate && t.dueDate !== store.today) parts.push(`Due ${dayLabel(t.dueDate, store.today)}`);
     return parts.join(' · ');
   };
+  const why = (t: Task) => (t.missed && t.status !== 'done' && !t.parked ? (
+    <Pressable onPress={() => onWhy(t.id)} accessibilityRole="button" accessibilityLabel={`Why was ${t.title} missed?`} hitSlop={8}>
+      <Text style={s.why}>Missed · Why?</Text>
+    </Pressable>
+  ) : null);
 
   const act = (icon: 'play' | 'pause' | 'check' | 'rotate-ccw', label: string, spoken: string, onPress: () => void, main?: boolean) => (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={spoken} style={[s.act, main && s.actMain]}>
@@ -51,16 +63,32 @@ export function TasksTab({ filters, onFilters, wide, onAdd, onMenu }: { filters:
 
   const row = (t: Task, i: number) => {
     const status = workStatus(t, store.workRun);
+    const chip = t.parked && status !== 'done' ? <Chip label="Parked" /> : <Chip label={STATUS[status].label} tone={STATUS[status].tone} />;
     return (
-      <View key={t.id} style={[s.row, wide && s.rowWide, i > 0 && s.rowBorder]}>
-        <View style={[{ gap: 2 }, wide && { flex: 1 }]}>
-          <View style={s.line}>
-            <Text style={[s.body, { flex: 1 }, status === 'done' && s.done]}>{t.title}</Text>
-            {t.parked && status !== 'done' ? <Chip label="Parked" /> : <Chip label={STATUS[status].label} tone={STATUS[status].tone} />}
+      <View key={t.id} style={[s.row, wide && s.rowWide, table && s.rowTable, i > 0 && s.rowBorder]}>
+        {table ? (
+          <>
+            <View style={s.colTask}>
+              <Text style={[s.body, status === 'done' && s.done]}>{t.title}</Text>
+              {why(t)}
+            </View>
+            <Text style={[s.small, s.colProject]} numberOfLines={1}>{name(t)}</Text>
+            <View style={s.colStatus}>{chip}</View>
+            <Text style={[s.small, s.colDate]}>{t.workedSec >= 60 ? spent(t.workedSec) : '–'}</Text>
+            <Text style={[s.small, s.colDate]}>{t.createdAt ? dayOf(t.createdAt) : '–'}</Text>
+            <Text style={[s.small, s.colDate]}>{t.status === 'done' && t.completedAt ? dayOf(t.completedAt) : '–'}</Text>
+          </>
+        ) : (
+          <View style={[{ gap: 2 }, wide && { flex: 1 }]}>
+            <View style={s.line}>
+              <Text style={[s.body, { flex: 1 }, status === 'done' && s.done]}>{t.title}</Text>
+              {chip}
+            </View>
+            <Text style={s.small}>{meta(t)}</Text>
+            {why(t)}
           </View>
-          <Text style={s.small}>{meta(t)}</Text>
-        </View>
-        <View style={s.acts}>
+        )}
+        <View style={[s.acts, table && s.colActs]}>
           {status === 'done' ? act('rotate-ccw', 'Reopen', `Reopen ${t.title}`, () => void store.toggleDone(t.id))
             : t.parked ? act('rotate-ccw', 'Bring back', `Bring back ${t.title}`, () => void store.unpark(t.id))
             : (
@@ -79,7 +107,7 @@ export function TasksTab({ filters, onFilters, wide, onAdd, onMenu }: { filters:
   };
 
   const all = workTasks(store.tasks, store.projects, store.workRun, store.today, { filter: 'all', project: 'any', search: '' }).counts;
-  const total = all.all + all.done;
+  const total = all.all;
   const inMoving = store.projects.filter((p) => projectStats(p.id, store.tasks, store.today).open > 0).length;
   const cards: Array<[string, number, string]> = [
     ['Projects', store.projects.length, `${inMoving} with open tasks`],
@@ -119,21 +147,24 @@ export function TasksTab({ filters, onFilters, wide, onAdd, onMenu }: { filters:
             <Text style={s.small}>{filters.filter === 'parked' ? 'Parked tasks wait here. Nothing is deleted.' : 'Nothing matches. Try another status, or add a task.'}</Text>
             <Button kind="soft" icon="plus" label="Add a task" onPress={onAdd} />
           </View>
-        ) : list.map(row)}
+        ) : (
+          <>
+            {table ? (
+              <View style={[s.row, s.rowTable, s.head]}>
+                <Text style={[s.th, s.colTask]}>Task</Text>
+                <Text style={[s.th, s.colProject]}>Project</Text>
+                <Text style={[s.th, s.colStatus]}>Status</Text>
+                <Text style={[s.th, s.colDate]}>Work time</Text>
+                <Text style={[s.th, s.colDate]}>Created</Text>
+                <Text style={[s.th, s.colDate]}>Completed</Text>
+                <Text style={[s.th, s.colActs]}>Action</Text>
+              </View>
+            ) : null}
+            {list.map((t, i) => row(t, table ? i + 1 : i))}
+          </>
+        )}
       </Card>
       {view.list.length > list.length ? <Button kind="soft" label={`Show ${view.list.length - list.length} more`} onPress={() => setMore(true)} /> : null}
-
-      {filters.filter === 'all' && view.done.length ? (
-        <Card style={{ gap: space.sm }}>
-          <Overline>Recently completed</Overline>
-          {view.done.slice(0, 5).map((t) => (
-            <View key={t.id} style={s.line}>
-              <Text style={[s.body, { flex: 1 }]} numberOfLines={1}>{t.title}</Text>
-              <Text style={s.small}>{t.workedSec >= 60 ? spent(t.workedSec) : 'Not timed'}</Text>
-            </View>
-          ))}
-        </Card>
-      ) : null}
     </>
   );
 }
@@ -147,6 +178,15 @@ const s = StyleSheet.create({
   row: { padding: space.lg, gap: space.sm },
   rowWide: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   rowBorder: { borderTopWidth: 1, borderTopColor: color.border },
+  rowTable: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.md },
+  head: { paddingVertical: space.sm },
+  th: { fontSize: 12, fontWeight: '600', color: color.text2 },
+  colTask: { flex: 1, gap: 2 },
+  colProject: { width: 90 },
+  colStatus: { width: 96, alignItems: 'flex-start' },
+  colDate: { width: 76 },
+  colActs: { width: 214 },
+  why: { fontSize: font.small, color: '#7A5410', fontWeight: '600', textDecorationLine: 'underline' },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   body: { fontSize: font.body, color: color.text },
   small: { fontSize: font.small, color: color.text2 },

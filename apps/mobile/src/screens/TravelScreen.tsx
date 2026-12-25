@@ -142,7 +142,7 @@ export function TravelScreen({ onBack, onDetails }: { onBack: () => void; onDeta
             <Text style={s.body}>Remind me to leave</Text>
             <Text style={s.small}>On office days, for the trip from {name('home')} to {name('office')}</Text>
           </View>
-          <Switch value={store.travel.remind} onValueChange={(v) => void store.setTravel({ remind: v })} trackColor={{ true: color.accent }} accessibilityLabel="Remind me to leave" />
+          <Switch value={store.travel.remind} onValueChange={(v) => void store.setTravel({ remind: v })} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Remind me to leave" />
         </View>
         {!officeStart ? (
           <>
@@ -213,7 +213,7 @@ function AutomaticTravel() {
             <Text style={s.body}>Notice my trips</Text>
             <Text style={s.small}>Your phone notices when you leave or reach a saved place, and asks you to save the trip.</Text>
           </View>
-          <Switch value={auto.on} onValueChange={(v) => void toggle(v)} trackColor={{ true: color.accent }} accessibilityLabel="Notice my trips" />
+          <Switch value={auto.on} onValueChange={(v) => void toggle(v)} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Notice my trips" />
         </View>
         <Text style={s.small}>Uses location in the background, which takes some battery. Where your places are stays on this phone.</Text>
         {auto.on ? (
@@ -245,7 +245,7 @@ function AutomaticTravel() {
             <Text style={s.body}>Measure distance</Text>
             <Text style={s.small}>From Leaving to Arrived, your route is followed to count the kilometres. A notification shows while it does.</Text>
           </View>
-          <Switch value={auto.measure} onValueChange={(v) => void auto.setMeasure(v)} trackColor={{ true: color.accent }} accessibilityLabel="Measure distance" />
+          <Switch value={auto.measure} onValueChange={(v) => void auto.setMeasure(v)} trackColor={{ true: color.accent, false: color.off }} accessibilityLabel="Measure distance" />
         </View>
       </Card>
     </>

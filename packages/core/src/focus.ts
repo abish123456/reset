@@ -22,6 +22,8 @@ export interface FocusRun {
   pausedAt: string | null;
   /** Seconds already spent paused, not counting the current pause. */
   pausedSec: number;
+  /** How many times it has been paused. */
+  pauses?: number;
 }
 
 export function startRun(title: string, taskId: Id | null, minutes: number, now: Date): FocusRun {
@@ -44,7 +46,7 @@ export function isTimeUp(run: FocusRun, now: Date): boolean {
 }
 
 export function pauseRun(run: FocusRun, now: Date): FocusRun {
-  return run.pausedAt ? run : { ...run, pausedAt: now.toISOString() };
+  return run.pausedAt ? run : { ...run, pausedAt: now.toISOString(), pauses: (run.pauses ?? 0) + 1 };
 }
 
 export function resumeRun(run: FocusRun, now: Date): FocusRun {
@@ -70,7 +72,10 @@ export function skipAhead(run: FocusRun, sec: number): FocusRun {
 export function finishRun(run: FocusRun, now: Date, id: Id): FocusSession | null {
   const sec = elapsedSec(run, now);
   if (sec < 30) return null;
-  return { id, taskId: run.taskId, title: run.title, minutes: Math.max(1, Math.round(sec / 60)), startedAt: run.startedAt };
+  return {
+    id, taskId: run.taskId, title: run.title, minutes: Math.max(1, Math.round(sec / 60)), startedAt: run.startedAt,
+    ...(run.pauses ? { interruptions: run.pauses } : {}),
+  };
 }
 
 export function focusMinutesOn(sessions: FocusSession[], day: string): number {

@@ -6,6 +6,8 @@ export const MAX_PASSWORD = 72; // bcrypt, which Supabase uses, ignores anything
 export interface AuthUser {
   id: string;
   email: string;
+  /** Signed up with Google, so there is no password to ask for. */
+  googleOnly?: boolean;
 }
 
 export type AuthMode = 'signIn' | 'signUp';
@@ -79,6 +81,18 @@ export function interpretSignUp(data: { user: { id: string; email?: string | nul
   if (!data || !data.user) return { kind: 'error', message: friendlyAuthError(null, 'signUp') };
   if (data.session) return { kind: 'signedIn', user: { id: data.user.id, email: data.user.email ?? normalizeEmail(email) } };
   return { kind: 'confirmEmail', email: normalizeEmail(email) };
+}
+
+/** What the address the browser came back with says. */
+export type AuthRedirect = { kind: 'code'; code: string } | { kind: 'cancelled' } | { kind: 'error'; message: string };
+
+export function readAuthRedirect(url: string): AuthRedirect {
+  // The answer comes after "?", and some errors after "#".
+  const params = new URLSearchParams(url.slice(url.search(/[?#]|$/) + 1).replace(/#/g, '&'));
+  const code = params.get('code');
+  if (code) return { kind: 'code', code };
+  if (params.get('error') === 'access_denied' && !params.get('error_code')) return { kind: 'cancelled' };
+  return { kind: 'error', message: 'Could not sign in with Google. Try again.' };
 }
 
 /** Where the account stands on this device. */

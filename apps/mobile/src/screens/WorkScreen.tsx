@@ -18,8 +18,8 @@ const SUBTITLE: Record<WorkTab, string> = { tasks: 'Tasks with a timer', project
  * One place for work. Tasks, Projects and Time come with the work timer, Attendance with the office
  * part; whichever is switched off stays out of sight.
  */
-export function WorkScreen({ tab, onTab, onBack, onMenu, onDetails, onAdd }: {
-  tab: WorkTab; onTab: (t: WorkTab) => void; onBack: () => void; onMenu: (id: string) => void; onDetails: () => void; onAdd: (projectId: string | null) => void;
+export function WorkScreen({ tab, onTab, onBack, onMenu, onDetails, onAdd, onWhy }: {
+  tab: WorkTab; onTab: (t: WorkTab) => void; onBack: () => void; onMenu: (id: string) => void; onDetails: () => void; onAdd: (projectId: string | null) => void; onWhy: (id: string) => void;
 }) {
   const store = useStore();
   const wide = useWindowDimensions().width >= WIDE_FROM;
@@ -50,7 +50,7 @@ export function WorkScreen({ tab, onTab, onBack, onMenu, onDetails, onAdd }: {
       ) : null}
       {store.modules.work ? <RunningWork /> : null}
 
-      {shown === 'tasks' ? <TasksTab filters={{ ...filters, project }} onFilters={setFilters} wide={wide} onAdd={() => onAdd(project === 'any' || !project ? null : project)} onMenu={onMenu} />
+      {shown === 'tasks' ? <TasksTab filters={{ ...filters, project }} onFilters={setFilters} wide={wide} onAdd={() => onAdd(project === 'any' || !project ? null : project)} onMenu={onMenu} onWhy={onWhy} />
         : shown === 'projects' ? <ProjectsTab wide={wide} onOpen={(id) => { setFilters({ filter: 'all', project: id, search: '' }); onTab('tasks'); }} onAdd={onAdd} />
         : shown === 'time' ? <TimeTab />
         : shown === 'attendance' ? <Attendance onDetails={onDetails} />

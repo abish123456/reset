@@ -1,8 +1,9 @@
 import type { DayRecord } from './dailyReset';
 import { addDays, daysBetween, localDay } from './dates';
 import { weekStart, isBillExpense } from './money';
+import { activeSeries } from './repeat';
 import { park } from './taskOps';
-import type { Expense, FocusSession, SkipReason, SkipRecord, Task } from './types';
+import type { Expense, FocusSession, Id, SkipReason, SkipRecord, Task } from './types';
 
 export const WEEKLY_HOUR = 18;
 /** Days away from the app before Fresh Start is offered. */
@@ -170,11 +171,31 @@ export const weeklyActive = (r: WeeklyRecord | null, today: string): boolean => 
 export const quietDays = (lastOpened: string | null, today: string): number => (lastOpened ? Math.max(0, daysBetween(lastOpened, today)) : 0);
 export const shouldOfferFreshStart = (days: number): boolean => days >= FRESH_START_DAYS;
 
-/** Open tasks move to Parked, with any "missed" marks and time slots cleared. Nothing is deleted. */
-export function planFreshStart(tasks: Task[], now: Date): { save: Task[]; parked: number } {
-  // Habits start fresh every day anyway, so they are not parked.
+/**
+ * Open tasks move to Parked, with any "missed" marks and time slots cleared. Nothing is deleted.
+ * When habits are picked to keep, the other habits are paused too.
+ */
+export function planFreshStart(tasks: Task[], now: Date, keep: Id[] = []): { save: Task[]; parked: number } {
+  // Habits start fresh every day anyway, so they are not parked with the tasks.
   const once = tasks.filter((t) => !t.repeat);
   const open = once.filter((t) => t.status !== 'done' && !t.parked);
   const save = once.filter((t) => t.status !== 'done' && (!t.parked || t.missed)).map((t) => (t.parked ? { ...t, missed: false } : park(t, now)));
+  if (keep.length) {
+    for (const t of activeSeries(tasks)) if (!t.parked && !keep.includes(t.seriesId!)) save.push(pauseHabit(t, now));
+  }
   return { save, parked: open.length };
+}
+
+/**
+ * A habit is paused by parking its newest record. A finished record would not pause it, so then a
+ * parked one is added for the next day without a record.
+ */
+function pauseHabit(t: Task, now: Date): Task {
+  if (t.status !== 'done') return park(t, now);
+  const today = localDay(now);
+  const day = t.dueDate === today ? addDays(today, 1) : today;
+  return {
+    ...park(t, now), id: `${t.seriesId}:${day}`, dueDate: day, status: 'pending', doneMinimum: false,
+    workedSec: 0, completedAt: null, createdAt: now.toISOString(),
+  };
 }

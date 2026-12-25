@@ -166,7 +166,7 @@ describe('schema v3', () => {
     expect((await repo.listTasks())[0]).toMatchObject({ id: 'old', startTime: null });
     await repo.saveTask(task({ id: 'new', startTime: '10:30', estimateMin: 45 }));
     expect((await repo.listTasks()).find((t) => t.id === 'new')).toMatchObject({ startTime: '10:30', estimateMin: 45 });
-    expect(db.prepare('pragma user_version').get()).toEqual({ user_version: 6 });
+    expect(db.prepare('pragma user_version').get()).toEqual({ user_version: 7 });
   });
 });
 
@@ -177,4 +177,30 @@ describe('missed days of a repeating task', () => {
     expect(view.unscheduled.map((t) => t.id)).toEqual(['now']);
     expect(view.dayTotal).toBe(1);
   });
+});
+
+describe('tracked time on the day', () => {
+  const day = '2026-12-21';
+  const iso = (h: number, m = 0) => new Date(2026, 11, 21, h, m).toISOString();
+  const session = { id: 's', taskId: 'a', title: 'Pitch', minutes: 25, startedAt: iso(9), interruptions: 1 };
+  const entry = { id: 'e', taskId: 'b', title: 'Report', startedAt: iso(11), seconds: 3600 };
+
+  it('draws focus sessions and work-timer time, noting interruptions', () => {
+    const v = buildToday([], [], day, { focus: [session], work: [entry] });
+    expect(v.recorded.map((b) => [b.title, b.startMin, b.endMin, b.sub])).toEqual([
+      ['Pitch', 540, 565, 'Focus 25m · 1 interruption'],
+      ['Report', 660, 720, 'Work 1h'],
+    ]);
+  });
+  it('marks a finished task on its last stretch instead of drawing it twice', () => {
+    const task = {
+      id: 'a', title: 'Pitch', projectId: null, status: 'done' as const, big: false, essential: false, estimateMin: null, minimumVersion: null,
+      dueDate: day, startTime: null, workedSec: 1500, missed: false, doneMinimum: false, parked: false,
+      createdAt: iso(8), completedAt: iso(9, 30), updatedAt: iso(9, 30),
+    };
+    const v = buildToday([task], [], day, { focus: [session] });
+    expect(v.recorded).toHaveLength(1);
+    expect(v.recorded[0]!.sub).toBe('Done · Focus 25m · 1 interruption');
+  });
+  it('leaves other days out', () => expect(buildToday([], [], '2026-12-22', { focus: [session], work: [entry] }).recorded).toEqual([]));
 });

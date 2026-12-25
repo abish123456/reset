@@ -83,9 +83,11 @@ export interface MoneySettings {
   goalName: string;
   goalTarget: number;
   goalSaved: number;
+  /** A month's budget for wants (shopping and fun). 0 leaves it off. */
+  wantsBudget: number;
 }
 
-export const DEFAULT_MONEY_SETTINGS: MoneySettings = { dailyLimit: 1000, weeklyLimit: 6000, goalName: '', goalTarget: 0, goalSaved: 0 };
+export const DEFAULT_MONEY_SETTINGS: MoneySettings = { dailyLimit: 1000, weeklyLimit: 6000, goalName: '', goalTarget: 0, goalSaved: 0, wantsBudget: 10000 };
 
 export interface NotificationSettings {
   enabled: boolean;
@@ -145,6 +147,8 @@ export interface FocusSession {
   title: string;
   minutes: number;
   startedAt: string; // ISO
+  /** How many times it was paused. Missing when never. */
+  interruptions?: number;
 }
 
 /** A stray thought parked during a session so it does not pull you away. */
