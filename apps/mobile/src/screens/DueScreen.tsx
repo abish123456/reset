@@ -1,4 +1,4 @@
-import { DUE_EVERY, dueWhen, needsAttention, shortDate, type Due, type DueDraft } from '@reset/core';
+import { DUE_EVERY, billExpenseId, dueWhen, inr, needsAttention, shortDate, type Due, type DueDraft } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DatePicker } from '../components/DatePicker';
@@ -22,6 +22,7 @@ export function DueScreen({ onBack }: { onBack: () => void }) {
   const open = store.dues.filter((d) => !d.finished);
   const finished = store.dues.filter((d) => d.finished);
   const done = store.dues.find((d) => d.id === doneId && d.undo);
+  const paid = done?.undo ? store.expenses.find((e) => e.id === billExpenseId(done.id, done.undo!.date)) : undefined;
   const noPhone = !store.notifSettings.enabled || store.permission === 'denied';
 
   return (
@@ -34,7 +35,7 @@ export function DueScreen({ onBack }: { onBack: () => void }) {
         <Card style={{ backgroundColor: color.okSoft, borderColor: color.okSoft }}>
           <View style={s.line}>
             <Text accessibilityLiveRegion="polite" style={[s.body, { flex: 1, color: color.ok }]}>
-              {done.title} done.{done.finished ? '' : ` Next on ${shortDate(done.date, store.today)}.`}
+              {done.title} done.{done.finished ? '' : ` Next on ${shortDate(done.date, store.today)}.`}{paid ? ` ${inr(paid.amount)} added to Money.` : ''}
             </Text>
             <Button kind="soft" label="Undo" onPress={() => { void store.undoDue(done.id); setDoneId(null); }} />
           </View>
@@ -100,6 +101,7 @@ function DueForm({ due, onClose }: { due?: Due; onClose: () => void }) {
       <Pills label="Remind" value={draft.remindDays} options={AHEAD} onChange={(remindDays) => set({ remindDays })} />
 
       <NumberField label="Amount (optional)" value={draft.amount} unit="₹" min={1} max={10000000} onSave={(amount) => set({ amount })} />
+      {store.modules.money ? <Text style={s.small}>Pressing Done adds the amount to Money, under Bills.</Text> : null}
 
       <Button label="Save" disabled={!draft.title.trim()} onPress={() => { void store.saveDue(draft, due?.id); onClose(); }} />
       <View style={s.line}>

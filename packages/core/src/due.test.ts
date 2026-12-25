@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { billExpenseId, billsThisWeek, isBillExpense, spentOn, spentThisWeek } from './money';
 import { allDues, dueLine, dueOfKey, dueReminders, dueWhen, finishDue, newDue, stillOwed, undoDue, type DueDraft } from './due';
 
 const draft = (over: Partial<DueDraft> = {}): DueDraft => ({ title: 'Rent', amount: 12000, date: '2027-01-31', every: 'month', everyDays: 28, remindDays: 3, ...over });
@@ -61,5 +62,14 @@ describe('words', () => {
     expect(allDues({ [`due:${id}`]: saved, 'due:gone': null, other: 1 }).map((d) => d.id)).toEqual(['a-1']);
     expect(dueLine([rent()], '2027-01-30')).toBe('Rent · due tomorrow');
     expect(dueLine([], '2027-01-30')).toBe('Nothing added yet');
+  });
+});
+
+describe('a paid bill in Money', () => {
+  const spent = (id: string, amount: number) => ({ id, title: id, category: 'Bills' as const, pay: 'UPI' as const, amount, day: '2027-01-12', createdAt: '2027-01-12T09:00:00Z' });
+  const expenses = [spent('chai', 20), spent(billExpenseId('a-1', '2027-01-31'), 12000)];
+  it('is listed apart and leaves the limits alone', () => {
+    expect(isBillExpense(expenses[1]!)).toBe(true);
+    expect([spentOn(expenses, '2027-01-12'), spentThisWeek(expenses, '2027-01-12'), billsThisWeek(expenses, '2027-01-12')]).toEqual([20, 20, 12000]);
   });
 });

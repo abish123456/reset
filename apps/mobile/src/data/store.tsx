@@ -1,7 +1,7 @@
 import {
   type AccountState, type SignInResult, type SignUpResult,
   allEntries, entriesFor, workKey, type Project, type TimeEntry, type WorkRun,
-  allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
+  billExpenseId, allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
   createSyncer, type AuthUser, type Syncer, type SyncStatus,
   focusGoals, needsOnboarding, planSetup, skippedProfile, type SetupAnswers, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
@@ -833,9 +833,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const { id, ...record } = due;
       await repo.current!.setSetting(dueKey(id), record);
     };
-    const settleDue = async (id: string, day: string) => {
+    const settleDue = async (id: string, when: Date) => {
       const due = duesRef.current.find((d) => d.id === id);
-      if (due && !due.finished) await keepDue(finishDue(due, day));
+      if (!due || due.finished) return;
+      await keepDue(finishDue(due, localDay(when)));
+      // With Money on, paying a bill is recorded there too.
+      if (!modules.money || !due.amount) return;
+      const paid = newExpense({ title: due.title, amount: due.amount, category: 'Bills', pay: 'UPI' }, when, billExpenseId(due.id, due.date));
+      await repo.current!.saveExpense(paid);
+      setExpenses((xs) => [...xs.filter((x) => x.id !== paid.id), paid]);
     };
     const answer = async (item: PlannedNotification, action: Answer, minutes?: number, at?: string) => {
       const r = repo.current!;
@@ -864,7 +870,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       else if (item.kind === 'due') {
         // Pressing Done on an old reminder must not pay the next one too.
         const about = dueOfKey(item.key);
-        if (about && duesRef.current.some((d) => d.id === about.id && d.date === about.date)) await settleDue(about.id, localDay(when));
+        if (about && duesRef.current.some((d) => d.id === about.id && d.date === about.date)) await settleDue(about.id, when);
       }
       else if (item.taskId) {
         const t = find(item.taskId);
@@ -1082,10 +1088,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await keepDue(newDue(id ?? Crypto.randomUUID(), draft, duesRef.current.find((d) => d.id === id)));
         if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
-      finishDue: (id) => settleDue(id, localDay(new Date())),
+      finishDue: (id) => settleDue(id, new Date()),
       async undoDue(id) {
         const due = duesRef.current.find((d) => d.id === id);
-        if (due) await keepDue(undoDue(due));
+        if (!due?.undo) return;
+        await keepDue(undoDue(due));
+        const paid = billExpenseId(id, due.undo.date);
+        if (!(await repo.current!.listExpenses()).some((x) => x.id === paid)) return;
+        await repo.current!.deleteExpense(paid, new Date());
+        setExpenses((xs) => xs.filter((x) => x.id !== paid));
       },
       async removeDue(id) {
         duesRef.current = duesRef.current.filter((d) => d.id !== id);

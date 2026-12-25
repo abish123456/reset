@@ -1,6 +1,6 @@
 import type { DayRecord } from './dailyReset';
 import { addDays, daysBetween, localDay } from './dates';
-import { weekStart } from './money';
+import { weekStart, isBillExpense } from './money';
 import { park } from './taskOps';
 import type { Expense, FocusSession, SkipReason, SkipRecord, Task } from './types';
 
@@ -77,7 +77,7 @@ export function weekSummary(input: {
     start, end, days: daysBetween(start, end) + 1,
     ...week,
     prev: totals(input, prevStart, addDays(start, -1)),
-    spent: Math.round(input.expenses.filter((e) => e.day >= start && e.day <= end).reduce((n, e) => n + e.amount, 0) * 100) / 100,
+    spent: Math.round(input.expenses.filter((e) => !isBillExpense(e) && e.day >= start && e.day <= end).reduce((n, e) => n + e.amount, 0) * 100) / 100,
     closedDays: recs.length,
     avgEnergy: energies.length ? Math.round((energies.reduce((n, e) => n + e, 0) / energies.length) * 10) / 10 : null,
     blocker: topReason ? { reason: topReason[0], count: topReason[1] } : null,

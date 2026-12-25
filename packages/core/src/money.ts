@@ -40,13 +40,28 @@ const sum = (xs: Expense[]) => Math.round(xs.reduce((n, e) => n + e.amount, 0) *
 export const expensesOn = (expenses: Expense[], day: string): Expense[] =>
   expenses.filter((e) => e.day === day).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-export const spentOn = (expenses: Expense[], day: string): number => sum(expenses.filter((e) => e.day === day));
+/** Money recorded by pressing Done on a bill. The same id each time, so two phones count it once. */
+export const billExpenseId = (dueId: Id, date: string): Id => `bill-${dueId}-${date}`;
+
+/** Your limits are for day-to-day spending: a paid bill is listed, but does not count against them. */
+export const isBillExpense = (e: Pick<Expense, 'id'>): boolean => e.id.startsWith('bill-');
+
+const everyday = (expenses: Expense[]) => expenses.filter((e) => !isBillExpense(e));
+
+export const spentOn = (expenses: Expense[], day: string): number => sum(everyday(expenses).filter((e) => e.day === day));
 
 /** Monday to today (or to Sunday if `day` is in a past week). */
 export function spentThisWeek(expenses: Expense[], day: string): number {
   const start = weekStart(day);
   const end = addDays(start, 6);
-  return sum(expenses.filter((e) => e.day >= start && e.day <= end));
+  return sum(everyday(expenses).filter((e) => e.day >= start && e.day <= end));
+}
+
+/** Bills paid in the week that contains `day`. */
+export function billsThisWeek(expenses: Expense[], day: string): number {
+  const start = weekStart(day);
+  const end = addDays(start, 6);
+  return sum(expenses.filter((e) => isBillExpense(e) && e.day >= start && e.day <= end));
 }
 
 export function byCategory(expenses: Expense[], day: string): Array<{ category: ExpenseCategory; total: number }> {

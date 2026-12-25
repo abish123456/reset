@@ -1,4 +1,4 @@
-import { byCategory, expensesOn, hasGoal, hms, inr, limitState, pauseEnded, pauseLeftSec } from '@reset/core';
+import { billsThisWeek, byCategory, expensesOn, hasGoal, hms, inr, limitState, pauseEnded, pauseLeftSec } from '@reset/core';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ExpenseSheet, MoneySetupSheet, PauseSheet } from '../components/MoneySheets';
@@ -39,6 +39,7 @@ export function MoneyScreen({ onBack, onOpenPause }: { onBack: () => void; onOpe
   const week = limitState(store.spentWeek, store.money.weeklyLimit);
   const day = limitState(store.spentToday, store.money.dailyLimit);
   const todays = expensesOn(store.expenses, store.today);
+  const bills = billsThisWeek(store.expenses, store.today);
   const cats = byCategory(store.expenses, store.today);
   const m = store.money;
 
@@ -59,6 +60,7 @@ export function MoneyScreen({ onBack, onOpenPause }: { onBack: () => void; onOpe
         </View>
         <Bar pct={week.pct} tone={week.tone} />
         <Text style={s.small}>Today {inr(store.spentToday)} of {inr(m.dailyLimit)}{day.rawPct >= 100 ? ' · over your daily limit' : day.tone === 'warn' ? ' · close to your daily limit' : ''}</Text>
+        {bills > 0 ? <Text style={s.small}>Bills paid this week {inr(bills)}, not counted in your limits</Text> : null}
       </Card>
 
       <Card style={{ padding: 0, gap: 0 }}>
