@@ -1,4 +1,4 @@
-import { FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, workWeek, type Task } from '@reset/core';
+import { FOCUS_GOAL_MIN, commuteLeave, fromMinutes, rainSoon, travelTotals, bigThree, clockLabel, confirmLabel, dayLabel, dayType, daysBetween, durationLabel, essentials, focusLabel, isWorking, workedMin, greeting, habitsToday, inr, localDay, longDate, moduleLabel, nextAlert, stepGoal, volumeLabel, workWeek, dueLine, needsAttention, type Task } from '@reset/core';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Noticed } from '../components/Noticed';
@@ -18,7 +18,7 @@ function dueText(t: Task, today: string): string {
   return parts.join(' · ');
 }
 
-export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice, onTravel, onWork }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onTravel: () => void; onWork: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
+export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMoney, onWeekly, onNotifications, onComingUp, onSettings, onHealth, onOffice, onTravel, onWork, onDue }: { onAdd: () => void; onOpenTasks: () => void; onWhy: (id: string) => void; onReset: () => void; onFocus: () => void; onMoney: () => void; onWeekly: () => void; onNotifications: () => void; onComingUp: () => void; onSettings: () => void; onOffice: () => void; onTravel: () => void; onWork: () => void; onDue: () => void; onHealth: (place: 'water' | 'sleep' | 'walk') => void }) {
   const store = useStore();
   const now = new Date();
   const big = store.badDay ? essentials(store.tasks, store.today) : bigThree(store.tasks, { badDay: false, today: store.today });
@@ -48,6 +48,8 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
     : leave && !travelled.minutes ? `Leave by ${fromMinutes(leave.at)}`
     : travelled.minutes ? `${travelled.minutes} min today` : 'No trips yet';
   const rain = rainSoon(store.weather, now);
+  const billLine = dueLine(store.dues, store.today);
+  const billsWaiting = store.dues.some((d) => needsAttention(d, store.today));
   const week = workWeek(store.workEntries, store.tasks, store.projects, store.today, store.workRun, now);
   const todaySec = week.days.find((d) => d.day === store.today)?.seconds ?? 0;
   const workLine = todaySec >= 60 ? `${focusLabel(Math.floor(todaySec / 60))} today` : 'Nothing timed today';
@@ -143,7 +145,7 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
         </Card>
       ) : null}
 
-      {show.water || show.walking || show.travel || show.sleep || show.work || showOffice ? (
+      {show.water || show.walking || show.travel || show.sleep || show.work || show.due || showOffice ? (
         <Card style={{ paddingVertical: space.sm, gap: 0 }}>
           {show.water ? (
             <View style={s.row}>
@@ -191,6 +193,18 @@ export function HomeScreen({ onAdd, onOpenTasks, onWhy, onReset, onFocus, onMone
                 </View>
               </Pressable>
               {sleep.action ? <Button kind="soft" label={sleep.action.label} onPress={sleep.action.run} /> : null}
+            </View>
+          ) : null}
+          {show.due ? (
+            <View style={s.row}>
+              <Pressable style={s.health} onPress={onDue} accessibilityRole="button" accessibilityLabel={`Bills and dates. ${billLine}. Open Bills and dates`}>
+                <Icon name="calendar" size={20} tint={billsWaiting ? '#7A5410' : undefined} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.rowText}>Bills & dates</Text>
+                  <Text style={[s.small, billsWaiting && { color: '#7A5410', fontWeight: '600' }]}>{billLine}</Text>
+                </View>
+              </Pressable>
+              <Button kind="soft" label={store.dues.length ? 'Open' : 'Add'} onPress={onDue} />
             </View>
           ) : null}
           {show.work ? (

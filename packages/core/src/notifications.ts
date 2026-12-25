@@ -2,6 +2,7 @@ import { ringsOn, type Alarm } from './alarms';
 import { addDays, localDay } from './dates';
 import { planLadder } from './escalation';
 import { dueOccurrences } from './repeat';
+import { DUE_TIME, dueReminders, stillOwed, type Due } from './due';
 import { officeReminders, type OfficePlan } from './office';
 import { leaveReminder, type TravelPlan } from './travel';
 import { STILL_WORKING_SEC } from './work';
@@ -9,9 +10,9 @@ import { bedtimeBefore, durationLabel, wakeTimeOn, type SleepSettings } from './
 import { DEFAULT_NOTIFICATION_SETTINGS, type Id, type NotificationSettings, type PurchasePause, type Task } from './types';
 import { GLASS_ML, volumeLabel, waterMinutes } from './water';
 
-export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly' | 'water' | 'bedtime' | 'wake' | 'alarm' | 'office-in' | 'office-out' | 'leave' | 'work';
+export type NotifKind = 'reminder' | 'follow-up' | 'last-nudge' | 'ritual' | 'missed' | 'test' | 'pause' | 'weekly' | 'water' | 'bedtime' | 'wake' | 'alarm' | 'office-in' | 'office-out' | 'leave' | 'work' | 'due';
 /** Where tapping an inbox item should take you. */
-export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'office' | 'travel' | 'work' | 'none';
+export type NotifTarget = 'today' | 'reset' | 'money' | 'weekly' | 'water' | 'sleep' | 'office' | 'travel' | 'work' | 'due' | 'none';
 
 /** The three answers every reminder and alarm takes. */
 export type Answer = 'confirm' | 'snooze' | 'skip';
@@ -24,7 +25,7 @@ export function confirmLabel(kind: NotifKind): string | null {
   if (kind === 'office-in') return "I'm in";
   if (kind === 'office-out') return "I'm out";
   if (kind === 'leave') return "I'm leaving";
-  if (kind === 'reminder' || kind === 'follow-up' || kind === 'last-nudge' || kind === 'alarm') return 'Done';
+  if (kind === 'reminder' || kind === 'follow-up' || kind === 'last-nudge' || kind === 'alarm' || kind === 'due') return 'Done';
   return null;
 }
 
@@ -37,6 +38,7 @@ export function moduleLabel(kind: NotifKind): string {
   if (kind === 'leave') return 'Travel';
   if (kind === 'pause') return 'Money';
   if (kind === 'work') return 'Work';
+  if (kind === 'due') return 'Bills & dates';
   if (kind === 'ritual' || kind === 'weekly') return 'Review';
   return 'Tasks';
 }
@@ -123,6 +125,8 @@ export interface PlanContext {
   travel?: TravelPlan;
   /** The work timer, if one is running: asked about once, hours in, in case it was forgotten. */
   working?: { title: string; startedAt: string } | null;
+  /** Bills and renewals. */
+  dues?: Due[];
   /** Reminders already answered, as `answeredId` values, so they are not sent again. */
   answered?: string[];
 }
@@ -247,9 +251,20 @@ export function planNotifications(tasks: Task[], ctx: PlanContext, extras: Plann
     }
   }
 
+  // Bills do not pause for leave or a bad day. A snooze for one already paid is dropped below.
+  for (const d of ctx.dues ?? []) {
+    for (const r of dueReminders(d, today)) {
+      const planned = atTime(r.day, DUE_TIME);
+      if (planned.getTime() <= now.getTime()) continue;
+      // A day: "Snooze" on a bill means ask again tomorrow.
+      out.push({ key: r.key, at: deliveryTime(planned, ctx).toISOString(), kind: 'due', taskId: null, title: r.title, body: r.body, snoozeMin: 24 * 60 });
+    }
+  }
+
   out.push(...alarmAndSleepPlan(ctx));
 
   for (const e of extras) {
+    if (e.kind === 'due' && !stillOwed(e.key, ctx.dues ?? [])) continue;
     if (new Date(e.at).getTime() > now.getTime() && !out.some((o) => o.key === e.key)) out.push(e);
   }
   const answered = new Set(ctx.answered ?? []);
@@ -354,7 +369,7 @@ export function flushDue(inbox: InboxItem[], plan: PlannedNotification[], now: D
     // Water keeps one line a day in the inbox, the latest, so it never buries everything else.
     const id = inboxId(p);
     if (p.kind === 'water' && next.some((i) => i.id === id && i.at >= p.at)) continue;
-    const go: NotifTarget = p.key.startsWith('comeback:') ? 'none' : p.kind === 'work' ? 'work' : p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'office-in' || p.kind === 'office-out' ? 'office' : p.kind === 'leave' ? 'travel' : p.kind === 'alarm' ? 'none' : 'today';
+    const go: NotifTarget = p.key.startsWith('comeback:') ? 'none' : p.kind === 'work' ? 'work' : p.kind === 'due' ? 'due' : p.kind === 'ritual' ? 'reset' : p.kind === 'pause' ? 'money' : p.kind === 'weekly' ? 'weekly' : p.kind === 'water' ? 'water' : p.kind === 'bedtime' || p.kind === 'wake' ? 'sleep' : p.kind === 'office-in' || p.kind === 'office-out' ? 'office' : p.kind === 'leave' ? 'travel' : p.kind === 'alarm' ? 'none' : 'today';
     next = [...next.filter((i) => i.id !== id), { id, kind: p.kind, title: p.title, body: p.body, at: p.at, unread: true, taskId: p.taskId, go }];
     changed = true;
   }

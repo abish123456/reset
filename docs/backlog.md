@@ -47,6 +47,7 @@ Screens to build are in `prototype/` (open `prototype/index.html`). Each ticket 
 - [x] S  App lock (biometrics or device PIN)
 - [x] M  Export my data (JSON and CSV). Needed before trusting free-tier Supabase
 - [x] M  First-time setup: pick the parts you use, a few questions about those only, reminders in one place. Parts not picked are hidden
+- [x] M  Reminders for bills and renewal dates (optional part "Bills & dates"): once, monthly, 3 or 6 months, yearly or every few days; asks before, on the day and daily until Done. Browser-tested, NOT tried on a phone
 
 ## M3. Accounts and sync
 - [x] M  Email and password sign-in. Optional account in Settings (sign in, create account, "check your email", sign out). Session kept in secure storage and restored on launch. Signing out never touches local data. Browser-tested with a fake account server (build with `EXPO_PUBLIC_FAKE_AUTH=1`) and then against the real Supabase project (sign-up, reload, sign-out, wrong and right password, duplicate email; the sign-up trigger made the profile row). Confirm email was switched off in Supabase for the beta. NOT yet tried on a phone. Not done: "Forgot password" (needs a reset page in `apps/web` and the redirect URL allowed in Supabase), Google sign-in is the next item. Signing in as a different person on a phone that already has data needs a rule when sync is built

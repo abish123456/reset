@@ -37,11 +37,14 @@ const DAILY_SETTING = /^(reset|water|badDay|sleep|office|steps):\d{4}-\d{2}-\d{2
 /** One record per drink, so two phones never overwrite each other. */
 const DRINK_SETTING = /^(?:drink|walk|trip|work):\d{4}-\d{2}-\d{2}:[\w-]+$/;
 
+/** One record per bill or renewal. */
+const DUE_SETTING = /^due:[\w-]+$/;
+
 /**
  * Settings that belong to the person travel with the account. Settings that belong to this phone
  * (app lock, notification choices and inbox, a running timer) stay on it.
  */
-export const isSyncedSetting = (key: string): boolean => SHARED_SETTINGS.has(key) || DAILY_SETTING.test(key) || DRINK_SETTING.test(key);
+export const isSyncedSetting = (key: string): boolean => SHARED_SETTINGS.has(key) || DAILY_SETTING.test(key) || DRINK_SETTING.test(key) || DUE_SETTING.test(key);
 
 const STATE_KEY = 'sync.state';
 const PUSH_BATCH = 200;

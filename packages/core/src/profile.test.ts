@@ -37,7 +37,7 @@ describe('profile', () => {
   });
 
   it('shows every part until one is switched off, except the work timer', () => {
-    expect(mergeHomeModules({ money: false })).toEqual({ office: true, water: true, walking: true, travel: true, sleep: true, focus: true, money: false, work: false });
+    expect(mergeHomeModules({ money: false })).toEqual({ office: true, water: true, walking: true, travel: true, sleep: true, focus: true, money: false, work: false, due: true });
   });
 
   it('syncs what belongs to the person', () => {

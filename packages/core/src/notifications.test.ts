@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_NOTIFICATION_SETTINGS, clockLabel, deliveryTime, flushDue, groupInbox, markAllRead, markRead, mergeSettings, overdueIds,
   pauseReminders, planNotifications, snoozeNotification, startPause, unreadCount, upsertMissedSummary, type InboxItem, type NotificationSettings, type PlanContext, type Task,
+  finishDue, newDue, snoozeAgain, type Due, type PlannedNotification,
 } from './index';
 
 const task = (o: Partial<Task> & { id: string }): Task => ({
@@ -218,4 +219,19 @@ describe('a forgotten work timer', () => {
     expect(asked(new Date(2026, 11, 22, 9, 0))).toMatchObject([{ at: new Date(2026, 11, 22, 13, 0).toISOString(), title: 'Still working?' }]);
   });
   it('does not ask again once that moment has passed', () => expect(asked(new Date(2026, 11, 22, 1, 0))).toEqual([]));
+});
+
+describe('bills and renewals', () => {
+  const now = new Date(2026, 11, 22, 8, 0);
+  const ctx = { now, settings: DEFAULT_NOTIFICATION_SETTINGS, badDay: true, leaveDays: ['2026-12-25'], focusUntil: null, dayClosed: false };
+  const rent = newDue('r1', { title: 'Rent', amount: null, date: '2026-12-25', every: 'month', everyDays: 28, remindDays: 3 });
+  const of = (dues: Due[], extras: PlannedNotification[] = []) => planNotifications([], { ...ctx, dues }, extras).filter((p) => p.kind === 'due');
+  it('reminds at nine, leave or not', () => {
+    expect(of([rent]).slice(0, 3).map((p) => p.at)).toEqual([new Date(2026, 11, 22, 9).toISOString(), new Date(2026, 11, 24, 9).toISOString(), new Date(2026, 11, 25, 9).toISOString()]);
+  });
+  it('drops a snooze once the bill is paid', () => {
+    const snoozed = snoozeAgain(of([rent])[0]!, now, 90);
+    expect(of([rent], [snoozed]).map((p) => p.key)).toContain(snoozed.key);
+    expect(of([finishDue(rent, '2026-12-22')], [snoozed]).map((p) => p.key)).not.toContain(snoozed.key);
+  });
 });

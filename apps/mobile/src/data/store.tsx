@@ -1,6 +1,7 @@
 import {
   type AccountState, type SignInResult, type SignUpResult,
   allEntries, entriesFor, workKey, type Project, type TimeEntry, type WorkRun,
+  allDues, dueKey, dueOfKey, finishDue, newDue, sortDues, undoDue, type Due, type DueDraft,
   createSyncer, type AuthUser, type Syncer, type SyncStatus,
   focusGoals, needsOnboarding, planSetup, skippedProfile, type SetupAnswers, type OnboardingProfile,
   authOutcome, mergeLockSettings, shouldLockOnReturn, type AuthOutcome, type LockSettings,
@@ -159,6 +160,14 @@ interface Store {
   addProject(name: string, goal: string): Promise<void>;
   removeProject(id: string): Promise<void>;
   setTaskProject(taskId: string, projectId: string | null): Promise<void>;
+  /** Bills and renewals. */
+  dues: Due[];
+  /** Add one, or change the one with this id. */
+  saveDue(draft: DueDraft, id?: string): Promise<void>;
+  /** Paid or sorted: moves on to the next time. */
+  finishDue(id: string): Promise<void>;
+  undoDue(id: string): Promise<void>;
+  removeDue(id: string): Promise<void>;
   startTask(id: string): Promise<void>;
   /** Essential tasks stay on screen in Bad Day Mode. */
   toggleEssential(id: string): Promise<void>;
@@ -347,6 +356,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [workEntries, setWorkEntries] = useState<TimeEntry[]>([]);
   const [workRun, setWorkRun] = useState<WorkRun | null>(null);
   const runRef = useRef<WorkRun | null>(null);
+  const [dues, setDues] = useState<Due[]>([]);
+  const duesRef = useRef<Due[]>([]);
   const [freshStartDays, setFreshStartDays] = useState<number | null>(null);
   const [money, setMoneyState] = useState<MoneySettings>(() => mergeMoneySettings(null));
   const [notifSettings, setNotifSettingsState] = useState<NotificationSettings>(() => mergeSettings(null));
@@ -446,6 +457,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setWeekly(savedWeekly);
       setProjects((all['work.projects'] as Project[] | undefined) ?? []);
       setWorkEntries(allEntries(all));
+      duesRef.current = allDues(all);
+      setDues(duesRef.current);
       return;
     }
   }, [today]);
@@ -708,6 +721,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           settings: travelState, trips, arriveBy: details.officeStart, officeDays: details.officeDays, log: officeLog,
           goingOn: trip ? localDay(new Date(trip.leftAt)) : null,
         },
+        dues: modules.due ? dues : [],
         working: workRun ? { title: tasks.find((t) => t.id === workRun.taskId)?.title ?? 'your task', startedAt: workRun.startedAt } : null,
         answered,
       };
@@ -720,7 +734,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     chain.current = chain.current.then(run).catch(() => {});
     chain.current = chain.current.then(async () => setPermission(await notify.getPermission())).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, workRun, tick]);
+  }, [ready, tasks, notifSettings, leaveDays, badDay, focusRun?.startedAt, focusRun?.pausedAt, focusRun?.totalSec, dayRecord, snoozes, permission, pauses, weekly, drinks, waterSettings, trips, travelState, trip, weather, walkLog, sleepSettings, inBedSince, nights, alarms, details, officeLog, answered, workRun, dues, modules.due, tick]);
 
   const auto = useAutoTravel({ repo, ready, tick, today, stops: travelStops(places), trips });
 
@@ -813,6 +827,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSnoozes(next);
       await repo.current!.setSetting('notif.snoozes', next);
     };
+    const keepDue = async (due: Due) => {
+      duesRef.current = sortDues([...duesRef.current.filter((d) => d.id !== due.id), due]);
+      setDues(duesRef.current);
+      const { id, ...record } = due;
+      await repo.current!.setSetting(dueKey(id), record);
+    };
+    const settleDue = async (id: string, day: string) => {
+      const due = duesRef.current.find((d) => d.id === id);
+      if (due && !due.finished) await keepDue(finishDue(due, day));
+    };
     const answer = async (item: PlannedNotification, action: Answer, minutes?: number, at?: string) => {
       const r = repo.current!;
       const now = new Date();
@@ -837,6 +861,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       else if (item.kind === 'office-in') await tap('in');
       else if (item.kind === 'office-out') await tap('out');
       else if (item.kind === 'leave') await startTripAt('home', 'office', travelRef.current.commuteMode, when);
+      else if (item.kind === 'due') {
+        // Pressing Done on an old reminder must not pay the next one too.
+        const about = dueOfKey(item.key);
+        if (about && duesRef.current.some((d) => d.id === about.id && d.date === about.date)) await settleDue(about.id, localDay(when));
+      }
       else if (item.taskId) {
         const t = find(item.taskId);
         if (t && t.status !== 'done') await persist(complete(t, now));
@@ -1047,6 +1076,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (startTime && permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
       },
       setRepeat: (id, choice) => apply(id, (t, now) => setRepeat(t, choice, { today, now, newSeriesId: Crypto.randomUUID() })),
+      dues,
+      async saveDue(draft, id) {
+        if (!draft.title.trim()) return;
+        await keepDue(newDue(id ?? Crypto.randomUUID(), draft, duesRef.current.find((d) => d.id === id)));
+        if (permission === 'undetermined' && notifSettings.enabled) setPermission(await notify.requestPermission());
+      },
+      finishDue: (id) => settleDue(id, localDay(new Date())),
+      async undoDue(id) {
+        const due = duesRef.current.find((d) => d.id === id);
+        if (due) await keepDue(undoDue(due));
+      },
+      async removeDue(id) {
+        duesRef.current = duesRef.current.filter((d) => d.id !== id);
+        setDues(duesRef.current);
+        // Kept empty, so other phones hear of it.
+        await repo.current!.setSetting(dueKey(id), null);
+      },
       workRun, workEntries, projects,
       async startWork(taskId) {
         const t = find(taskId);

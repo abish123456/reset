@@ -20,6 +20,7 @@ export const SETUP_PARTS: ReadonlyArray<{ id: SetupPart; label: string; hint: st
   { id: 'money', label: 'Money', hint: 'What you spend' },
   { id: 'focus', label: 'Focus', hint: 'Short sessions' },
   { id: 'work', label: 'Work timer', hint: 'Time on projects' },
+  { id: 'due', label: 'Bills & dates', hint: 'Rent, renewals' },
 ];
 
 /** How much RE:SET should speak up. */
