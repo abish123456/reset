@@ -9,6 +9,8 @@ import { SkipSheet } from './src/components/SkipSheet';
 import { TaskActionsSheet } from './src/components/TaskActionsSheet';
 import { TabBar, type TabKey } from './src/components/TabBar';
 import { Sidebar, WIDE_FROM, type Place } from './src/components/Sidebar';
+import { CrashGuard, SendProblem } from './src/components/CrashGuard';
+import { setCrashScreen } from './src/data/crashes';
 import { onResponse } from './src/data/notify';
 import { StoreProvider, useStore } from './src/data/store';
 import type { InboxItem, PlannedNotification, TaskView } from '@reset/core';
@@ -161,6 +163,7 @@ function Shell() {
   };
   // Count what gets opened, for the feedback a tester can send.
   const opened = feedbackOpen ? null : health ?? place;
+  useEffect(() => { if (opened) setCrashScreen(opened); }, [opened]);
   useEffect(() => {
     if (store.ready && !store.locked && !store.onboardingNeeded && opened) void storeRef.current.countOpen(opened);
   }, [opened, store.ready, store.locked, store.onboardingNeeded]);
@@ -189,7 +192,7 @@ function Shell() {
   ));
 
   if (store.error) {
-    return <View style={s.center}><Text style={s.err}>Could not open your data.</Text><Text style={s.errSub}>{store.error}</Text></View>;
+    return <View style={s.center}><Text style={s.err}>Could not open your data.</Text><Text style={s.errSub}>{store.error}</Text><SendProblem /></View>;
   }
   if (!store.ready) {
     return <View style={s.center}><ActivityIndicator color={color.accent} /></View>;
@@ -328,10 +331,12 @@ function Shell() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <StoreProvider>
-        <Shell />
-        <StatusBar style="dark" />
-      </StoreProvider>
+      <CrashGuard>
+        <StoreProvider>
+          <Shell />
+          <StatusBar style="dark" />
+        </StoreProvider>
+      </CrashGuard>
     </SafeAreaProvider>
   );
 }

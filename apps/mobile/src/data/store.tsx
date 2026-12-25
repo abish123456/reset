@@ -24,6 +24,7 @@ import {
 import * as Crypto from 'expo-crypto';
 import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { noteCrash } from './crashes';
 import { authService } from './authService';
 import { askForLocation, canNoticeTrips, startMeasuring, stopMeasuring } from './geo';
 import { useAutoTravel, type AutoTravel } from './useAutoTravel';
@@ -566,6 +567,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (shouldOfferFreshStart(away)) setFreshStartDays(away);
         setReady(true);
       } catch (e) {
+        noteCrash(e);
         setError(e instanceof Error ? e.message : String(e));
       }
     })();

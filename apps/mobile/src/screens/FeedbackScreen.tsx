@@ -1,19 +1,12 @@
 import { feedbackReport, type HomeModules } from '@reset/core';
 import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import app from '../../app.json';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useContentWidth } from '../components/Columns';
 import { BackButton, Button, Card, Overline, ScreenTitle } from '../components/ui';
+import { about, listCrashes } from '../data/crashes';
 import { shareText } from '../data/share';
 import { useStore } from '../data/store';
 import { color, font, radius, space } from '../theme';
-
-/** Which phone this is, to make a problem easier to find. Nothing that identifies the person. */
-function deviceName(): string {
-  if (Platform.OS !== 'android') return 'Computer or browser';
-  const c = Platform.constants;
-  return `Android ${c.Release} · ${c.Brand} ${c.Model}`;
-}
 
 /** The parts this person has switched on, so the ones never opened can be named. */
 const partsFor = (m: HomeModules): string[] => [
@@ -28,9 +21,8 @@ export function FeedbackScreen({ onBack }: { onBack: () => void }) {
   const width = useContentWidth();
   const [message, setMessage] = useState('');
   const [note, setNote] = useState<string | null>(null);
-  const report = feedbackReport(store.feedback, store.today, {
-    app: app.expo.version, device: deviceName(), parts: partsFor(store.modules), message,
-  });
+  const [problems] = useState(listCrashes);
+  const report = feedbackReport(store.feedback, store.today, { ...about(), parts: partsFor(store.modules), message, problems });
 
   const send = async () => {
     setNote(null);
@@ -53,7 +45,7 @@ export function FeedbackScreen({ onBack }: { onBack: () => void }) {
         />
         <Button label="Send" onPress={send} />
         {note ? <Text style={s.body} accessibilityLiveRegion="polite">{note}</Text> : null}
-        <Text style={s.small}>Nothing is sent until you tap Send. Task names, amounts and other entries are never added, only what you type yourself.</Text>
+        <Text style={s.small}>Nothing is sent until you tap Send. Task names, amounts and other entries are never added, only what you type yourself. If the app ran into an error, a short technical note about it is included.</Text>
       </Card>
       <Card style={{ gap: space.sm }}>
         <Overline>What will be sent</Overline>

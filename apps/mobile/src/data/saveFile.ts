@@ -10,7 +10,7 @@ export interface SavedFile {
 export async function saveTextFile(name: string, text: string, mime: string): Promise<SavedFile> {
   const file = new File(Paths.cache, name);
   file.create({ overwrite: true });
-  file.write(text);
+  file.writeSync(text);
   if (!(await Sharing.isAvailableAsync())) {
     return { message: `Saved ${name} inside the app, but this device cannot share files.` };
   }

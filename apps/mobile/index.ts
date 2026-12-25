@@ -1,3 +1,5 @@
+// First, so that an error while the rest is loading is noted too.
+import './src/data/crashWatch';
 import { registerRootComponent } from 'expo';
 
 import App from './App';

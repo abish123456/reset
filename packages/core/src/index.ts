@@ -5,6 +5,7 @@ export * from './whatNow';
 export * from './workClock';
 export * from './attendance';
 export * from './dates';
+export * from './crash';
 export * from './feedback';
 export * from './repo';
 export * from './taskOps';

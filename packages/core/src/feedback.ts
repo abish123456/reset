@@ -1,5 +1,6 @@
 // What testers tell us: a line typed after something they did, and counts of what gets used.
 // It stays on the device until the person sends it, and never holds task names, amounts or other entries.
+import type { CrashNote } from './crash';
 import { addDays, monthLabel } from './dates';
 import { clockLabel } from './notifications';
 
@@ -74,11 +75,24 @@ export interface ReportMeta {
   /** The parts this person has switched on, so unused ones can be named. */
   parts: string[];
   message: string;
+  /** Errors the app noted. */
+  problems?: CrashNote[];
 }
 
 const short = (day: string) => `${Number(day.slice(8))} ${monthLabel(day.slice(0, 7)).slice(0, 3)}`;
 
-/** The last week's use and the last month's comments as plain text, exactly what gets sent. */
+const problemLine = (c: CrashNote) => `- ${c.message} (${[
+  PART[c.screen] ?? c.screen, `${short(c.day)}, ${clockLabel(c.at)}`,
+  ...(c.count > 1 ? [`${c.count} times`] : []), ...(c.closed ? ['the app closed'] : []),
+].join(' · ')})`;
+
+const problemsSince = (list: CrashNote[], day: string) => list.filter((c) => c.day > addDays(day, -KEEP_DAYS)).map(problemLine);
+
+/** Just the errors, for when a screen will not open and the full feedback cannot be reached. */
+export const problemReport = (list: CrashNote[], day: string, meta: Pick<ReportMeta, 'app' | 'device'>): string =>
+  [`RE:SET problem · ${short(day)}`, `App ${meta.app} · ${meta.device}`, '', ...problemsSince(list, day)].join('\n');
+
+/** The last week's use and the last month's comments and errors as plain text, exactly what gets sent. */
 export function feedbackReport(s: FeedbackState, day: string, meta: ReportMeta): string {
   const from = addDays(day, 1 - REPORT_DAYS);
   const totals: Record<string, number> = {};
@@ -95,6 +109,7 @@ export function feedbackReport(s: FeedbackState, day: string, meta: ReportMeta):
   section('Message', meta.message.trim() ? [meta.message.trim()] : []);
   section('What was said', s.notes.filter((n) => n.day > addDays(day, -KEEP_DAYS))
     .map((n) => `- While ${DOING[n.activity]} (${short(n.day)}, ${clockLabel(n.at)}): ${n.text}`));
+  section('Problems the app noticed', problemsSince(meta.problems ?? [], day));
   section('Done this week', most('done:').map(([k, n]) => {
     const doing = DOING[k as Activity] ?? k;
     return `- ${doing.charAt(0).toUpperCase()}${doing.slice(1)}: ${n}`;
